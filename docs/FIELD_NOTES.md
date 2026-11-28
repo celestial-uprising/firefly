@@ -1,46 +1,19 @@
----
-
-# 🧭 Page 4: `FIREFLY-FIELD-NOTES.md` — Roadblocks, Clues & Reference Guide
-
-```markdown
-# 🛠️ Project Firefly — Field Notes, Roadblocks & Diagnostic Playbook
-
-![Status](https://img.shields.io/badge/Docs-Living%20Runbook-purple?style=flat-square)
-![Scope](https://img.shields.io/badge/Scope-Build%2C%20Lint%20%26%20Boot-teal?style=flat-square)
-
-> [!TIP]
-> Keep this file handy when adding new `firefly:<PKG>` images, bumping kernel versions, or debugging `bootc container lint` and `dive` regressions.
+# Project Firefly — Field Notes, Roadblocks & Diagnostic Playbook
 
 ---
 
-## 1. Known Roadblocks & Exact Fixes
+## 1. Known Roadblocks & Fixes
 
-### ❌ Roadblock 1: `cp: cannot overwrite non-directory '/./usr/sbin' with directory`
-* **Cause:** On Fedora 44, `/bin`, `/sbin`, `/lib`, `/lib64`, and `/usr/sbin` are symlinks (`usr/bin`, `usr/sbin`, `usr/lib`, `usr/lib64`, and `bin`). `cp -a` refuses to merge a directory onto a symlink.
-* **Fix:** Always normalize `/bin`, `/sbin`, `/lib`, `/lib64`, and `/usr/sbin` in staging *before* copying to `/`, or resolve symlink destinations with `readlink -f`.
-
-### ❌ Roadblock 2: `--prefix=/out` Dumping `/bin` and `/share` at `/`
-* **Cause:** Passing `--prefix=/out` instead of `--prefix=/usr` with `DESTDIR=/out` causes build systems to install `share/wayland-sessions`, `share/icons`, `share/rofi`, and `systemd/user` directly under `/out/...` instead of `/out/usr/...`.
-* **Fix:** Use `--prefix=/usr` + `DESTDIR=/out` in new `PKG.cf` files, and keep the fallback normalizer in `bella.cf` for existing images.
-
-### ❌ Roadblock 3: Running `RUN` Commands Inside `FROM scratch`
-* **Cause:** `FROM scratch` contains zero binaries—not even `/bin/sh`. Any `RUN` instruction in a `scratch` stage will fail immediately.
-* **Fix:** Perform all file moves, stripping, and symlink checks inside a Fedora-based `compiler` or `stage-prep` stage, then use `FROM scratch` strictly for `COPY --from=...`.
-
-### ❌ Roadblock 4: `bootc container lint` `var-tmpfiles` Warnings
-* **Cause:** `bootc` expects `/var` to be clean or backed by `systemd-tmpfiles` rules. Leftover `/var/cache/libdnf5`, `/var/cache/ccache`, `/var/log/*`, or `/var/lib/dkms` triggers `var-tmpfiles` warnings.
-* **Fix:** Wipe `/var/cache/*`, `/var/log/*`, `/var/tmp/*`, `/run/*`, `/tmp/*`, and `/var/lib/dkms` in `EORUN_CLEANUP` right before `bootc container lint`. **Never** `rm -rf /var/lib/*` wholesale, as that destroys RPM/SELinux/state databases.
-
-### ❌ Roadblock 5: `dive` Low Efficiency / High Wasted Bytes
-* **Cause:** Copying 40+ images into `/tmp/staging` inside the final image and deleting `/tmp/staging` in a later layer records all staged bytes as "added then deleted" waste in OCI layer history.
-* **Fix:** Assemble and normalize all `firefly:*` images in an external build stage (`stage-prep` -> `firefly-stage`), then merge with a single `COPY --from=firefly-stage / /`.
-
-### ❌ Roadblock 6: LLVM OpenMP Out-of-Tree CMake Failures
-* **Cause:** Building `openmp` standalone from `openmp/` fails to find LLVM CMake modules and GTest headers.
-* **Fix:** Point CMake at `${LLVM_SRC}/runtimes` with:
-  ```cmake
-  -DLLVM_ENABLE_RUNTIMES=openmp
-  -DLLVM_INCLUDE_TESTS=OFF
-  -DOPENMP_INCLUDE_TESTS=OFF
-  -DLIBOMP_BUILD_UNITTESTS=OFF
-  -DOPENMP_ENABLE_LIBARCHER=OFF
+- Roadblock 1 — cp: cannot overwrite non-directory '/./usr/sbin' with directory: On Fedora 44, /bin, /sbin, /lib, /lib64, and /usr/sbin are usrmerge symlinks. Normalize staging directories in a Fedora stage before merging.
+- Roadblock 2 — --prefix=/out dumping files at root: Always use --prefix=/usr with DESTDIR=/out so files land under /out/usr/....
+- Roadblock 3 — RUN failing inside FROM scratch: FROM scratch has no shell or coreutils. Run all moves, stripping, and checks in a Fedora stage and use FROM scratch only for COPY --from=....
+- Roadblock 4 — bootc container lint var-tmpfiles warnings: Clean /var/cache/*, /var/log/*, /var/tmp/*, /run/*, /tmp/*, and /var/lib/dkms in EORUN_CLEANUP without deleting /var/lib/* wholesale.
+- Roadblock 5 — dive high wasted bytes from staging cleanup: Normalize and stage firefly:* artifacts in stage-prep / firefly-stage rather than copying and deleting inside the final image.
+- Roadblock 6 — LLVM OpenMP out-of-tree CMake errors: Configure from ${LLVM_SRC}/runtimes with -DLLVM_ENABLE_RUNTIMES=openmp, -DLLVM_INCLUDE_TESTS=OFF, -DOPENMP_INCLUDE_TESTS=OFF, -DLIBOMP_BUILD_UNITTESTS=OFF, and -DOPENMP_ENABLE_LIBARCHER=OFF.
+- Roadblock 7 — Missing libstdc++ at runtime on minimal bootc: Pass -static-libstdc++ -static-libgcc (and --prefer-static / static archives where supported) during linking for C/C++/Go/CUDA where applicable so binaries minimize runtime library dependencies, while keeping glibc dynamic for nsswitch and dlopen plugins.
+- Roadblock 8 — Go -ldflags quoting error ("flag provided but not defined: -O3"): Do not nest single quotes inside EXTRA_LDFLAGS / -ldflags; pass repeated -extldflags flags instead.
+- Roadblock 9 — file: command not found in post-install ELF checks: Do not assume file is installed; inspect ELF magic bytes or invoke readelf directly.
+- Roadblock 10 — ld.lld relocation errors (R_X86_64_32 / R_X86_64_64) against PIE / cgo / Go targets: Ensure -fPIC is present in C/C++ and cgo flags when linking PIE or shared objects, and pass GOFLAGS="-buildmode=pie" with CGO_CPPFLAGS="-fPIC" when Go links against external/cgo objects with ld.lld.
+- Roadblock 11 — C-only targets warning on unused -static-libstdc++: Pure C links (including cgo C dependencies) with aoc can emit -Wunused-command-line-argument for -static-libstdc++; this is harmless with --no-fatal-warnings.
+- Roadblock 12 — Meson fallback subprojects missing codegen modules (e.g., venus-protocol requiring mako): Include python3-mako (and cmake if checked prior to subproject fallback) in Fedora 44 build dependencies.
+- Roadblock 13 — ld.lld: warning: unknown -z value: opt in Go builds: -zopt is a compiler driver flag (e.g., CGO_CFLAGS), not an ELF -z linker option. Never pass -Wl,-z,opt or -extldflags=-Wl,-z,opt to ld.lld.

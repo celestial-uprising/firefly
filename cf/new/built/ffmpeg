@@ -1,24 +1,28 @@
-# Project Firefly: libPlacebo
-# Fedora 44 Builder (AOCC 6.0 + ld.lld + Static Runtime Preference)
+# Project Firefly: ffmpeg (release/8.0, Zen3+ / AOCC 6.0)
+# Fedora 44 Builder
 FROM fedora:44 AS builder
 
 RUN dnf install -y --setopt=tsflags=nodocs \
   git \
+  make \
   gcc \
   gcc-c++ \
-  libstdc++-devel \
-  libstdc++-static \
-  meson \
-  ninja-build \
+  nasm \
+  yasm \
   pkgconf-pkg-config \
-  python3-jinja2 \
+  zlib-devel \
+  zlib-static \
+  bzip2-devel \
+  bzip2-static \
+  xz-devel \
+  xz-static \
+  openssl-devel \
+  libdrm-devel \
+  libva-devel \
   vulkan-headers \
   vulkan-loader-devel \
-  glslang-devel \
-  libshaderc-devel \
-  lcms2-devel \
-  libdovi-devel \
-  xxhash-devel \
+  libstdc++-devel \
+  libstdc++-static \
   libquadmath \
   libquadmath-static \
   lld \
@@ -49,28 +53,34 @@ ENV CC="aoc" \
     LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
 
 FROM builder AS compiler
-WORKDIR /build/libplacebo
+WORKDIR /build/ffmpeg
 
-RUN mkdir -p /out && \
-    git clone --depth 1 --branch v7.387.0 https://github.com/haasn/libplacebo.git . && \
-    git submodule update --init --recursive && \
-    meson setup build \
-      --buildtype=release \
+RUN git clone --depth 1 --branch release/8.0 https://git.ffmpeg.org/ffmpeg.git . && \
+    ./configure \
       --prefix=/usr \
-      --bindir=bin \
-      --libdir=lib64 \
-      --prefer-static \
-      -Db_lto=true \
-      -Dvulkan=enabled \
-      -Dglslang=enabled \
-      -Dshaderc=enabled \
-      -Dlcms=enabled \
-      -Ddovi=enabled \
-      -Dxxhash=enabled \
-      -Ddemos=false \
-      -Dtests=false && \
-    ninja -C build -j16 && \
-    DESTDIR=/out ninja -C build install && \
+      --bindir=/usr/bin \
+      --libdir=/usr/lib64 \
+      --cc=aoc \
+      --cxx=aoc++ \
+      --ld=aoc \
+      --ar=llvm-ar \
+      --ranlib=llvm-ranlib \
+      --nm=llvm-nm \
+      --strip=llvm-strip \
+      --enable-gpl \
+      --enable-version3 \
+      --enable-static \
+      --disable-shared \
+      --enable-pic \
+      --enable-x86asm \
+      --enable-vaapi \
+      --enable-vulkan \
+      --enable-openssl \
+      --extra-cflags="${CFLAGS}" \
+      --extra-cxxflags="${CXXFLAGS}" \
+      --extra-ldflags="${LDFLAGS}" && \
+    make -j16 && \
+    make -j16 DESTDIR=/out install && \
     if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
       mkdir -p /out/usr/bin && cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin; \
     fi && \

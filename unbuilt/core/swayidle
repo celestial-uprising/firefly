@@ -34,21 +34,24 @@ ENV CC="aoc" \
 
 FROM builder AS compiler
 
-ARG REPO_URL=https://github.com/cgwalters/chunkah.git
-ARG REPO_REF=main
+ARG REPO_URL=https://github.com/swaywm/swayidle.git
+ARG REPO_REF=master
 
 RUN dnf install -y --setopt=tsflags=nodocs \
-    cargo rust openssl-devel zlib-ng-compat-devel \
+    wayland-devel wayland-protocols-devel systemd-devel \
     && dnf clean all
 
 WORKDIR /build/src
-RUN git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" .
+RUN git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" . && \
+    mkdir -p /out
 
-ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="ld.lld" \
-    RUSTFLAGS="-C target-cpu=znver3 -C opt-level=3 -C lto=fat -C codegen-units=1 -C link-arg=-fuse-ld=lld -C link-arg=-static-libstdc++ -C link-arg=-static-libgcc -C link-arg=-Wl,-O3,-z,opt,--gc-sections,--as-needed"
-
-RUN cargo build --release --locked && \
-    install -Dm755 target/release/chunkah /out/usr/bin/chunkah
+RUN CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
+    LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a" \
+    meson setup build --prefix=/usr --libdir=lib64 --sbindir=bin --buildtype=release \
+      --prefer-static -Db_lto=true \
+      -Dlogind=enabled -Dlogind-provider=systemd && \
+    ninja -C build -j"$(nproc)" && \
+    DESTDIR=/out ninja -C build install
 
 # Normalize /out/usr/sbin -> /out/usr/bin, clean dev clutter, strip binaries, and inspect NEEDED libs
 RUN if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
@@ -59,7 +62,7 @@ RUN if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
       find /out/usr -type f \( -executable -o -name "*.so*" \) \
         -exec llvm-strip --strip-unneeded {} + 2>/dev/null || true; \
       for bin in /out/usr/bin/*; do \
-        if [ -f "$bin" ] && [ -x "$bin" ] && file -b "$bin" | grep -q "ELF"; then \
+        if [ -f "$bin" ] && [ -x "$bin" ] && head -c 4 "$bin" 2>/dev/null | grep -q $'\x7fELF'; then \
           echo "=== NEEDED: $(basename "$bin") ==="; \
           readelf -d "$bin" | awk '/NEEDED/ {print $5}' || true; \
         fi; \

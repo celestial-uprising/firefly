@@ -34,28 +34,23 @@ ENV CC="aoc" \
 
 FROM builder AS compiler
 
-ARG REPO_URL=https://github.com/containers/buildah.git
-ARG REPO_REF=main
+ARG REPO_URL=https://github.com/emersion/slurp.git
+ARG REPO_REF=master
 
 RUN dnf install -y --setopt=tsflags=nodocs \
-    golang go-md2man gpgme-devel device-mapper-devel btrfs-progs-devel \
-    libassuan-devel libseccomp-devel glib2-devel shadow-utils-subid-devel \
+    wayland-devel wayland-protocols-devel cairo-devel libxkbcommon-devel \
     && dnf clean all
 
 WORKDIR /build/src
 RUN git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" . && \
     mkdir -p /out
 
-ENV GOOS="linux" \
-    GOARCH="amd64" \
-    GOAMD64="v3" \
-    CGO_ENABLED="1" \
-    CGO_CFLAGS="-O3 -march=znver3 -mtune=znver3 -zopt" \
-    CGO_LDFLAGS="-fuse-ld=lld -static-libstdc++ -static-libgcc -Wl,-O3,-z,opt,--gc-sections,--as-needed,--no-fatal-warnings" \
-    BUILDTAGS="seccomp selinux exclude_graphdriver_devicemapper"
-
-RUN make -j"$(nproc)" PREFIX=/usr EXTRA_LDFLAGS="-s -w -extldflags=-fuse-ld=lld -extldflags=-static-libstdc++ -extldflags=-static-libgcc -extldflags=-Wl,-O3,-z,opt,--gc-sections,--as-needed,--no-fatal-warnings" && \
-    make install DESTDIR=/out PREFIX=/usr
+RUN CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
+    LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a" \
+    meson setup build --prefix=/usr --libdir=lib64 --sbindir=bin --buildtype=release \
+      --prefer-static -Db_lto=true && \
+    ninja -C build -j"$(nproc)" && \
+    DESTDIR=/out ninja -C build install
 
 # Normalize /out/usr/sbin -> /out/usr/bin, clean dev clutter, strip binaries, and inspect NEEDED libs
 RUN if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
@@ -66,7 +61,7 @@ RUN if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
       find /out/usr -type f \( -executable -o -name "*.so*" \) \
         -exec llvm-strip --strip-unneeded {} + 2>/dev/null || true; \
       for bin in /out/usr/bin/*; do \
-        if [ -f "$bin" ] && [ -x "$bin" ] && file -b "$bin" | grep -q "ELF"; then \
+        if [ -f "$bin" ] && [ -x "$bin" ] && head -c 4 "$bin" 2>/dev/null | grep -q $'\x7fELF'; then \
           echo "=== NEEDED: $(basename "$bin") ==="; \
           readelf -d "$bin" | awk '/NEEDED/ {print $5}' || true; \
         fi; \
