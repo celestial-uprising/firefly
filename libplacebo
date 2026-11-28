@@ -1,25 +1,24 @@
-# Project Firefly: ffmpeg (release/8.0, Zen3+ / AOCC 6.0)
-# Fedora 44 Builder
+# Project Firefly: libPlacebo
+# Fedora 44 Builder (AOCC 6.0 + ld.lld + Static Runtime Preference)
 FROM fedora:44 AS builder
 
 RUN dnf install -y --setopt=tsflags=nodocs \
   git \
-  make \
   gcc \
   gcc-c++ \
-  nasm \
-  yasm \
-  pkgconf-pkg-config \
-  zlib-devel \
-  bzip2-devel \
-  xz-devel \
-  openssl-devel \
-  libdrm-devel \
-  libva-devel \
-  vulkan-headers \
-  vulkan-loader-devel \
   libstdc++-devel \
   libstdc++-static \
+  meson \
+  ninja-build \
+  pkgconf-pkg-config \
+  python3-jinja2 \
+  vulkan-headers \
+  vulkan-loader-devel \
+  glslang-devel \
+  libshaderc-devel \
+  lcms2-devel \
+  libdovi-devel \
+  xxhash-devel \
   libquadmath \
   libquadmath-static \
   lld \
@@ -50,39 +49,39 @@ ENV CC="aoc" \
     LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
 
 FROM builder AS compiler
-WORKDIR /build/ffmpeg
+WORKDIR /build/libplacebo
 
-RUN git clone --depth 1 --branch release/8.0 https://git.ffmpeg.org/ffmpeg.git . && \
-    ./configure \
+RUN mkdir -p /out && \
+    git clone --depth 1 --branch v7.387.0 https://github.com/haasn/libplacebo.git . && \
+    git submodule update --init --recursive && \
+    meson setup build \
+      --buildtype=release \
       --prefix=/usr \
-      --bindir=/usr/bin \
-      --libdir=/usr/lib64 \
-      --cc=aoc \
-      --cxx=aoc++ \
-      --ld=aoc \
-      --ar=llvm-ar \
-      --ranlib=llvm-ranlib \
-      --nm=llvm-nm \
-      --strip=llvm-strip \
-      --enable-gpl \
-      --enable-version3 \
-      --enable-static \
-      --disable-shared \
-      --enable-pic \
-      --enable-x86asm \
-      --enable-vaapi \
-      --enable-vulkan \
-      --enable-openssl \
-      --extra-cflags="${CFLAGS}" \
-      --extra-cxxflags="${CXXFLAGS}" \
-      --extra-ldflags="${LDFLAGS}" && \
-    make -j16 && \
-    make -j16 DESTDIR=/out install && \
+      --bindir=bin \
+      --libdir=lib64 \
+      --prefer-static \
+      -Db_lto=true \
+      -Dvulkan=enabled \
+      -Dglslang=enabled \
+      -Dshaderc=enabled \
+      -Dlcms=enabled \
+      -Ddovi=enabled \
+      -Dxxhash=enabled \
+      -Ddemos=false \
+      -Dtests=false && \
+    ninja -C build -j16 && \
+    DESTDIR=/out ninja -C build install && \
     if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
       mkdir -p /out/usr/bin && cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin; \
     fi && \
-    rm -rf /out/usr/include /out/usr/lib64/pkgconfig /out/usr/.crates.toml /out/usr/.crates2.json && \
-    find /out/usr -type f \( -executable -o -name "*.so*" \) -exec llvm-strip --strip-unneeded {} + 2>/dev/null || true && \
+    rm -rf /out/usr/.crates.toml /out/usr/.crates2.json && \
+    find /out/usr -type f \( -executable -o -name "*.so*" \) -exec llvm-strip --strip-unneeded {} + 2>/dev/null || true
+
+FROM compiler AS dev
+RUN cp -a /out/. /dev-out/
+
+FROM compiler AS runtime
+RUN rm -rf /out/usr/include /out/usr/lib64/pkgconfig && \
     for bin in /out/usr/bin/*; do \
       if [ -f "$bin" ] && [ -x "$bin" ] && head -c 4 "$bin" 2>/dev/null | grep -q $'\x7fELF'; then \
         echo "=== NEEDED: $(basename "$bin") ==="; \
@@ -91,4 +90,4 @@ RUN git clone --depth 1 --branch release/8.0 https://git.ffmpeg.org/ffmpeg.git .
     done
 
 FROM scratch AS export
-COPY --from=compiler /out/ /
+COPY --from=runtime /out/ /
