@@ -1,7 +1,7 @@
 # Project Firefly: MPV
 # Fedora 44 Builder using custom ffmpeg + libplacebo (>=7.387.0)
-FROM ghcr.io/celestial-uprising/firefly:ffmpeg-dev AS ffmpeg-artifacts
-FROM ghcr.io/celestial-uprising/firefly:libplacebo-dev AS libplacebo-artifacts
+FROM ghcr.io/celestial-uprising/firefly:ffmpeg AS ffmpeg-artifacts
+FROM ghcr.io/celestial-uprising/firefly:libplacebo AS libplacebo-artifacts
 
 FROM fedora:44 AS builder
 
@@ -66,28 +66,48 @@ ENV CC="aoc" \
     LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a -lSPIRV-Tools -lSPIRV-Tools-opt"
 
 FROM builder AS compiler
-COPY --from=ffmpeg-artifacts /dev-out/usr/ /usr/
-COPY --from=libplacebo-artifacts /dev-out/usr/ /usr/
-
-ENV PKG_CONFIG_PATH="/usr/lib64/pkgconfig:/usr/lib/pkgconfig:${PKG_CONFIG_PATH}" \
+COPY --from=ffmpeg-artifacts /usr/ /usr/
+COPY --from=libplacebo-artifacts /usr/ /usr/
+ENV PKG_CONFIG_PATH="/usr/lib64/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig:${PKG_CONFIG_PATH}" \
     LIBRARY_PATH="/usr/lib64:/usr/lib:${LIBRARY_PATH}" \
     LD_LIBRARY_PATH="/usr/lib64:/usr/lib:${LD_LIBRARY_PATH}"
 
 WORKDIR /build/mpv
-RUN git clone --depth 1 https://github.com/mpv-player/mpv.git . && \
-    meson setup build \
-      --buildtype=release \
-      --prefix=/usr \
-      --bindir=bin \
-      --libdir=lib64 \
-      --prefer-static \
-      -Dwayland=enabled \
-      -Dvulkan=enabled && \
-    ninja -C build -j16 && \
-    DESTDIR=/out ninja -C build install && \
-    llvm-strip --strip-unneeded /out/usr/bin/mpv 2>/dev/null || true && \
-    echo "=== NEEDED: mpv ===" && \
-    readelf -d /out/usr/bin/mpv | awk '/NEEDED/ {print $5}' || true
+RUN <<'EOF'
+set -euo pipefail
+
+mkdir -p /out
+git clone --depth 1 https://github.com/mpv-player/mpv.git .
+
+meson setup build \
+  --buildtype=release \
+  --prefix=/usr \
+  --bindir=bin \
+  --libdir=lib64 \
+  --prefer-static \
+  -Db_lto=true \
+  -Dwayland=enabled \
+  -Dvulkan=enabled
+
+ninja -C build -j16
+DESTDIR=/out ninja -C build install
+
+if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then
+  mkdir -p /out/usr/bin
+  cp -a /out/usr/sbin/. /out/usr/bin/
+  rm -rf /out/usr/sbin
+fi
+
+rm -rf /out/usr/include /out/usr/lib64/pkgconfig
+
+find /out/usr -type f \( -executable -o -name "*.so*" \) \
+  -exec llvm-strip --strip-unneeded {} + 2>/dev/null || true
+
+if [ -f /out/usr/bin/mpv ] && head -c 4 /out/usr/bin/mpv 2>/dev/null | grep -q $'\x7fELF'; then
+  echo "=== NEEDED: mpv ==="
+  readelf -d /out/usr/bin/mpv | awk '/NEEDED/ {print $5}' || true
+fi
+EOF
 
 FROM scratch AS export
 COPY --from=compiler /out/ /
