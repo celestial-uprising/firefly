@@ -171,7 +171,8 @@ scripts/config --enable CONFIG_MODULES \
   --enable CONFIG_ZLIB_DEFLATE \
   --enable CONFIG_CRYPTO_CRC32C_INTEL \
   --enable CONFIG_CRYPTO_SHA256 \
-  --enable CONFIG_CRYPTO_SHA512
+  --enable CONFIG_CRYPTO_SHA512 \
+  --set-val CONFIG_FRAME_WARN 4096
 
 make LLVM=1 olddefconfig
 grep -E '^CONFIG_(MODULES|RUST|ZFS|RYZEN_SMU)=' .config
