@@ -49,13 +49,11 @@ RUN dnf install -y --setopt=tsflags=nodocs \
     'pkgconfig(jsoncpp)' \
     'pkgconfig(libgps)' \
     'pkgconfig(libinput)' \
-    'pkgconfig(libmpdclient)' \
     'pkgconfig(libnl-3.0)' \
     'pkgconfig(libnl-genl-3.0)' \
     'pkgconfig(libpipewire-0.3)' \
     'pkgconfig(libudev)' \
     'pkgconfig(playerctl)' \
-    'pkgconfig(sigc++-2.0)' \
     'pkgconfig(spdlog)' \
     'pkgconfig(systemd)' \
     'pkgconfig(upower-glib)' \
@@ -67,46 +65,97 @@ RUN dnf install -y --setopt=tsflags=nodocs \
     && dnf clean all
 
 ENV GCC_DIR="/usr/lib/gcc/x86_64-redhat-linux/16"
-ENV CFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM --gcc-install-dir=${GCC_DIR}" \
-    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM --gcc-install-dir=${GCC_DIR}" \
+ENV CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM --gcc-install-dir=${GCC_DIR}" \
+    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM --gcc-install-dir=${GCC_DIR}" \
     LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
 
-WORKDIR /build/src
-RUN mkdir -p /out/usr/bin /out/usr/lib64 /out/usr/share && \
-    git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" . && \
-    meson setup build \
-      --prefix=/usr \
-      --bindir=bin \
-      --libdir=lib64 \
-      --sbindir=bin \
-      --buildtype=release \
-      --prefer-static \
-      -Db_lto=true \
-      -Dcava=disabled \
-      -Dpipewire=enabled \
-      -Dpulseaudio=disabled \
-      -Djack=disabled \
-      -Dsndio=disabled \
-      -Dlibevdev=disabled \
-      -Dtests=disabled && \
-    ninja -C build -j"$(nproc)" && \
-    DESTDIR=/out ninja -C build install
+# Build static libsigc++-2.0 from source into /usr prior to Waybar
+RUN <<'EOF'
+set -euo pipefail
 
-# Normalize /out/usr/sbin -> /out/usr/bin, clean dev clutter, strip binaries, and inspect NEEDED libs
-RUN if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
-      mkdir -p /out/usr/bin && cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin; \
-    fi && \
-    rm -rf /out/usr/include /out/usr/lib64/pkgconfig && \
-    if [ -d /out/usr ]; then \
-      find /out/usr -type f \( -executable -o -name "*.so*" \) \
-        -exec llvm-strip --strip-unneeded {} + 2>/dev/null || true; \
-      for bin in /out/usr/bin/*; do \
-        if [ -f "$bin" ] && [ -x "$bin" ] && file -b "$bin" | grep -q "ELF"; then \
-          echo "=== NEEDED: $(basename "$bin") ==="; \
-          readelf -d "$bin" | awk '/NEEDED/ {print $5}' || true; \
-        fi; \
-      done; \
+# Ensure no dynamic libsigc-2.0 shared libs exist in /usr/lib64
+rm -f /usr/lib64/libsigc-2.0.so*
+
+rm -rf /build/libsigc++ && mkdir -p /build/libsigc++
+git clone --depth 1 --branch 2.12.2 https://github.com/libsigcplusplus/libsigcplusplus.git /build/libsigc++
+meson setup /build/libsigc++/build /build/libsigc++ \
+  --prefix=/usr \
+  --libdir=lib64 \
+  --default-library=static \
+  -Db_lto=true \
+  -Dbuild-tests=false \
+  -Dbuild-examples=false \
+  -Dbuild-documentation=false
+ninja -C /build/libsigc++/build -j"$(nproc)"
+ninja -C /build/libsigc++/build install
+
+# Remove any shared libsigc-2.0 .so if created, keeping only the static archive
+rm -f /usr/lib64/libsigc-2.0.so*
+SIGC_A="$(find /usr/lib64 -name 'libsigc-2.0.a' | head -n1)"
+test -n "$SIGC_A" && test -f "$SIGC_A"
+
+# Rewrite sigc++-2.0.pc so pkg-config points directly to the static archive
+SIGC_PC="$(find /usr/lib64/pkgconfig -name 'sigc++-2.0*.pc' | head -n1)"
+if [ -n "$SIGC_PC" ] && [ -f "$SIGC_PC" ]; then
+  sed -i "s|-lsigc-2.0|-Wl,-Bstatic -l:libsigc-2.0.a -Wl,-Bdynamic|g" "$SIGC_PC"
+fi
+EOF
+
+WORKDIR /build/src
+RUN <<'EOF'
+set -euo pipefail
+
+mkdir -p /out/usr/bin /out/usr/lib64 /out/usr/share
+git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" .
+
+# Explicitly force static linking of libsigc-2.0.a in link flags
+export LDFLAGS="${LDFLAGS} -Wl,-Bstatic -l:libsigc-2.0.a -Wl,-Bdynamic"
+
+meson setup build \
+  --prefix=/usr \
+  --bindir=bin \
+  --libdir=lib64 \
+  --sbindir=bin \
+  --buildtype=release \
+  --prefer-static \
+  -Db_lto=true \
+  -Dcava=disabled \
+  -Dmpd=disabled \
+  -Dpipewire=enabled \
+  -Dpulseaudio=disabled \
+  -Djack=disabled \
+  -Dsndio=disabled \
+  -Dlibevdev=disabled \
+  -Dtests=disabled
+
+ninja -C build -j"$(nproc)"
+DESTDIR=/out ninja -C build install
+
+if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then
+  mkdir -p /out/usr/bin
+  cp -a /out/usr/sbin/. /out/usr/bin/
+  rm -rf /out/usr/sbin
+fi
+
+rm -rf /out/usr/include /out/usr/lib64/pkgconfig
+
+if [ -d /out/usr ]; then
+  find /out/usr -type f \( -executable -o -name "*.so*" \) \
+    -exec llvm-strip --strip-unneeded {} + 2>/dev/null || true
+  for bin in /out/usr/bin/*; do
+    if [ -f "$bin" ] && [ -x "$bin" ] && file -b "$bin" | grep -q "ELF"; then
+      echo "=== NEEDED: $(basename "$bin") ==="
+      readelf -d "$bin" | awk '/NEEDED/ {print $5}' || true
+      if readelf -d "$bin" | awk '/NEEDED/ {print $5}' | grep -q "sigc"; then
+        echo "ERROR: $bin still dynamically links libsigc!" >&2
+        exit 1
+      fi
     fi
+  done
+fi
+
+test -x /out/usr/bin/waybar
+EOF
 
 FROM scratch AS export
 COPY --from=compiler /out/ /

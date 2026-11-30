@@ -1,0 +1,40 @@
+###>~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~<###
+# ENABLE
+
+libcxx --> Build with Clang's libc++ instead of libstdc++ on Linux
+libinput --> Enable libinput support for libinput related features
+libnl --> Enable libnl support for network related features
+libudev --> Enable libudev support for udev related features
+upower_glib --> Enable support for upower
+pipewire --> Enable support for pipewire
+mpris --> Enable support for mpris
+dbusmenu-gtk --> Enable support for tray
+mpd --> Enable support for the Music Player Daemon
+rfkill --> Enable support for RFKILL
+logind --> Enable support for logind
+experimental --> Enable experimental features
+wireplumber --> Enable support for WirePlumber
+niri --> Enable support for niri
+
+###>~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~<###
+# DISABLE
+
+pulseaudio --> Enable support for pulseaudio
+systemd --> Install systemd user service unit
+man-pages --> Generate and install man pages
+sndio --> Enable support for volume control via sndio
+jack --> Enable support for JACK
+cava --> Enable support for Cava
+mango --> Enable support for mango
+umbriel --> Enable support for umbriel
+gps --> Enable support for gps
+wwan --> Enable support for WWAN
+tests --> Enable tests
+
+###>~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~<###
+# EXPLAIN THE PURPOSE
+
+libevdev --> Enable libevdev support for evdev related features
+login-proxy --> Enable interfacing with dbus login interface
+
+###>~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~<###

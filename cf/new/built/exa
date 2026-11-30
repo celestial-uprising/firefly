@@ -1,5 +1,6 @@
+# syntax=docker/dockerfile:1
 # Project Firefly: exa
-# Fedora 44 + Zen3+ Builder
+# Fedora 44 + Zen3+ Builder (glibc / AOCC 6.0 / ld.lld / AMDLIBM)
 FROM fedora:44 AS builder
 
 RUN dnf install -y \
@@ -7,7 +8,7 @@ RUN dnf install -y \
   gcc \
   pkgconf-pkg-config \
   libquadmath \
-  ncurses \
+  lld \
   && dnf clean all
 
 COPY aocc-v6/aocc* /tmp/
@@ -57,7 +58,8 @@ FROM builder AS compiler
 WORKDIR /build
 RUN mkdir -p /out/usr && \
     cargo install --locked --git https://github.com/ogham/exa exa && \
-    rm -rf /out/usr/.crates.toml /out/usr/.crates2.json
+    rm -rf /out/usr/.crates.toml /out/usr/.crates2.json && \
+    test -x /out/usr/bin/exa
 
 FROM scratch AS export
 COPY --from=compiler /out/ /
