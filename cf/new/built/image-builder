@@ -13,6 +13,8 @@ RUN dnf install -y --setopt=tsflags=nodocs \
   libassuan-devel \
   device-mapper-devel \
   glib2-devel \
+  libvirt \
+  libvirt-devel \
   btrfs-progs-devel \
   sqlite-devel \
   libstdc++-devel \
@@ -47,16 +49,16 @@ ENV PATH="${AOCC_DIR}/bin:${PATH}" \
     RANLIB="llvm-ranlib" \
     NM="llvm-nm" \
     STRIP="llvm-strip" \
-    CGO_CFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
-    CGO_CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
-    CGO_LDFLAGS="-fuse-ld=lld -static-libstdc++ -static-libgcc -Wl,-O3,-z,opt,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
+    CGO_CFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays" \
+    CGO_CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays" \
+    CGO_LDFLAGS="-fuse-ld=lld"
 
 FROM builder AS compiler
 WORKDIR /build/image-builder
 
 RUN mkdir -p /out/usr/bin && \
     git clone --depth 1 https://github.com/osbuild/image-builder.git . && \
-    go build -trimpath -ldflags="-s -w -extldflags=-fuse-ld=lld -extldflags=-static-libstdc++ -extldflags=-static-libgcc -extldflags=-Wl,-O3,-z,opt,--gc-sections,--as-needed,--no-fatal-warnings -extldflags=-l:libamdlibm.a" -o /out/usr/bin/image-builder ./cmd/image-builder && \
+    go build -trimpath -ldflags="-s -w -extldflags=-fuse-ld=lld" -o /out/usr/bin/image-builder ./cmd/image-builder && \
     if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
       mkdir -p /out/usr/bin && cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin; \
     fi && \
