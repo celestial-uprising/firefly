@@ -25,7 +25,7 @@ RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"
 ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"
-ENV LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}"
+#ENV LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}"
 ENV C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}"
 ENV CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
 
@@ -36,14 +36,14 @@ ENV CC="aoc" \
     RANLIB="llvm-ranlib" \
     NM="llvm-nm" \
     STRIP="llvm-strip" \
-    CFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
-    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
-    LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
+    CFLAGS="-O3 -march=znver3 -mtune=znver3" \
+    CXXFLAGS="-O3 -march=znver3 -mtune=znver3" 
+#    LDFLAGS="-fuse-ld=lld"
 
 FROM builder AS compiler
 WORKDIR /build/luajit
 RUN mkdir -p /out && \
-    git clone --depth 1 https://luajit.org/git/luajit.git . && \
+    git clone https://luajit.org/git/luajit.git . && \
     make -j16 PREFIX=/usr MULTILIB=lib64 && \
     DESTDIR=/out make install PREFIX=/usr MULTILIB=lib64 && \
     if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
