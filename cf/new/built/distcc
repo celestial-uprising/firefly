@@ -4,6 +4,7 @@ FROM fedora:44 AS builder
 
 RUN dnf install -y --setopt=tsflags=nodocs \
   git \
+  which \
   gcc \
   gcc-c++ \
   make \
@@ -15,7 +16,6 @@ RUN dnf install -y --setopt=tsflags=nodocs \
   avahi-devel \
   python3-devel \
   python3-setuptools \
-  libiberty-devel \
   libstdc++-devel \
   libstdc++-static \
   libquadmath \
@@ -43,9 +43,9 @@ ENV CC="aoc" \
     RANLIB="llvm-ranlib" \
     NM="llvm-nm" \
     STRIP="llvm-strip" \
-    CFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM -Wno-error" \
-    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM -Wno-error" \
-    LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
+    CFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fPIC -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fveclib=AMDLIBM -Wno-error" \
+    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fPIC -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fveclib=AMDLIBM -Wno-error" \
+    LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++"
 
 FROM builder AS compiler
 WORKDIR /build/distcc

@@ -4,7 +4,7 @@
 FROM fedora:44 AS builder
 
 RUN dnf install -y --setopt=tsflags=nodocs \
-    git curl ca-certificates make cmake ninja-build meson scdoc \
+    git curl ca-certificates make cmake ninja-build meson scdoc file binutils \
     pkgconf-pkg-config gcc gcc-c++ glibc-devel libstdc++-devel libstdc++-static \
     libquadmath libquadmath-static lld \
     && dnf clean all
@@ -34,21 +34,24 @@ ENV CC="aoc" \
 
 FROM builder AS compiler
 
-ARG REPO_URL=https://github.com/emersion/slurp.git
-ARG REPO_REF=master
+ARG REPO_URL=https://gitlab.freedesktop.org/plymouth/plymouth.git
+ARG REPO_REF=main
 
 RUN dnf install -y --setopt=tsflags=nodocs \
-    wayland-devel wayland-protocols-devel cairo-devel libxkbcommon-devel \
+    gettext xkeyboard-config xkeyboard-config-devel libdrm-devel libpng-devel \
+    cairo-devel pango-devel libevdev-devel libxkbcommon-devel systemd-devel udev \
+    docbook-style-xsl libxslt \
+    && (dnf install -y --setopt=tsflags=nodocs zlib-ng-compat-static || true) \
     && dnf clean all
 
 WORKDIR /build/src
-RUN git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" . && \
-    mkdir -p /out
+RUN git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" .
 
-RUN CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
-    LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a" \
-    meson setup build --prefix=/usr --libdir=lib64 --sbindir=bin --buildtype=release \
-      --prefer-static -Db_lto=true && \
+RUN CFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full" \
+    LDFLAGS="-fuse-ld=lld -flto=full -O3" \
+    meson setup build --prefix=/usr --libdir=lib64 --sbindir=bin --sysconfdir=/etc --buildtype=release \
+      -Db_lto=true \
+      -Dsystemd-integration=true -Ddrm=true -Dgtk=disabled -Ddocs=false && \
     ninja -C build -j"$(nproc)" && \
     DESTDIR=/out ninja -C build install
 
@@ -60,10 +63,10 @@ RUN if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
     if [ -d /out/usr ]; then \
       find /out/usr -type f \( -executable -o -name "*.so*" \) \
         -exec llvm-strip --strip-unneeded {} + 2>/dev/null || true; \
-      for bin in /out/usr/bin/*; do \
-        if [ -f "$bin" ] && [ -x "$bin" ] && head -c 4 "$bin" 2>/dev/null | grep -q $'\x7fELF'; then \
-          echo "=== NEEDED: $(basename "$bin") ==="; \
-          readelf -d "$bin" | awk '/NEEDED/ {print $5}' || true; \
+      find /out/usr -type f \( -executable -o -name "*.so*" \) | while read -r elf; do \
+        if file -b "$elf" | grep -q "ELF"; then \
+          echo "=== NEEDED: $elf ==="; \
+          readelf -d "$elf" | awk '/NEEDED/ {print $5}' || true; \
         fi; \
       done; \
     fi
