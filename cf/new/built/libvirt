@@ -4,6 +4,7 @@ FROM fedora:44 AS builder
 
 RUN dnf install -y --setopt=tsflags=nodocs \
   git \
+  msgfmt \
   ca-certificates \
   gcc \
   gcc-c++ \
@@ -40,6 +41,7 @@ RUN dnf install -y --setopt=tsflags=nodocs \
   polkit-devel \
   readline-devel \
   bash-completion \
+  bash-completion-devel \
   && dnf clean all
 
 COPY aocc-v6/aocc* /tmp/
@@ -119,7 +121,6 @@ RUN mkdir -p /out && \
       -Dlibssh2=enabled \
       -Djson_c=enabled \
       -Dbash_completion=enabled \
-      -Dclient_direct=enabled \
       -Ddocs=disabled \
       -Dtests=disabled \
       -Dwerror=false && \
