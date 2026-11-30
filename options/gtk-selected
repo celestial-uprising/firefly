@@ -1,0 +1,32 @@
+x11-backend false
+wayland-backend true
+broadway-backend false
+win32-backend false
+macos-backend false
+android-backend false
+
+media-gstreamer enabled
+
+print-cpdb disabled
+print-cups disabled
+
+vulkan enabled
+cloudproviders disabled
+sysprof UNKNOWN
+tracker UNKNOWN
+colord disabled
+f16c UNKNOWN
+android-runtime disabled
+symbol-visibility hidden
+
+introspection UNKNOWN
+
+documentation false
+screenshots false
+man-pages false
+profile default
+build-testsuite false
+build-examples false
+build-tests false
+
+
