@@ -1,0 +1,20 @@
+# ENABLE
+
+ipc 
+cli 
+config+yaml
+battery
+bindmode
+bluetooth
+clipboard
+clock
+custom
+label
+launcher
+network_manager
+notifications
+sys_info
+script
+tray
+volume
+workspaces+niri
