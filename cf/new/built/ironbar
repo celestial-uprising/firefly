@@ -65,12 +65,10 @@ ARG IRONBAR_FEATURES="ipc,cli,config+yaml,battery,bluetooth,clipboard,clock,cust
 
 WORKDIR /build/ironbar
 RUN git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" . && \
-    cargo build --release --locked --no-default-features --features "${IRONBAR_FEATURES}" && \
+    cargo build --workspace --release --locked --no-default-features --features "${IRONBAR_FEATURES}" && \
     mkdir -p /out/usr/bin && \
     install -m 0755 target/release/ironbard /out/usr/bin/ironbard && \
-    if [ -f target/release/ironbar ]; then \
-      install -m 0755 target/release/ironbar /out/usr/bin/ironbar; \
-    fi
+    install -m 0755 target/release/ironbar /out/usr/bin/ironbar
 
 RUN if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
       mkdir -p /out/usr/bin && cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin; \
