@@ -1,0 +1,69 @@
+# syntax=docker/dockerfile:1
+# Project Firefly: gtk4-layer-shell
+# Fedora 44 + Zen3+ Builder (AOCC 6.0 / ld.lld / AMDLIBM)
+FROM fedora:44 AS builder
+
+RUN dnf install -y \
+  git \
+  gcc \
+  gcc-c++ \
+  make \
+  cmake \
+  meson \
+  ninja-build \
+  pkgconf-pkg-config \
+  lld \
+  libquadmath \
+  gtk4-devel \
+  wayland-devel \
+  vala \
+  wayland-protocols-devel \
+  gobject-introspection-devel \
+  && dnf clean all
+
+COPY aocc-v6/aocc* /tmp/
+RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
+    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
+    rm -f /tmp/aocc*
+
+ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
+ENV PATH="${AOCC_DIR}/bin:${PATH}"
+ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"
+ENV LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}"
+ENV C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}"
+ENV CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
+
+ENV CC="aoc" \
+    CXX="aoc++" \
+    LD="ld.lld" \
+    AR="llvm-ar" \
+    RANLIB="llvm-ranlib" \
+    NM="llvm-nm" \
+    STRIP="llvm-strip" \
+    CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
+    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
+    LDFLAGS="-fuse-ld=lld -flto=full -O3 -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
+
+WORKDIR /build
+
+RUN git clone --depth 1 https://github.com/wmww/gtk4-layer-shell.git && \
+    meson setup gtk4-layer-shell/build gtk4-layer-shell \
+      --prefix=/usr \
+      --libdir=lib64 \
+      --buildtype=release \
+      -Dc_args="${CFLAGS} -flto=full" \
+      -Dcpp_args="${CXXFLAGS} -flto=full" \
+      -Dc_link_args="-fuse-ld=lld -flto=full -O3 -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a" \
+      -Dcpp_link_args="-fuse-ld=lld -flto=full -O3 -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a" \
+      -Dexamples=false \
+      -Ddocs=false \
+      -Dtests=false \
+      -Dsmoke-tests=false && \
+    ninja -C gtk4-layer-shell/build -j16 && \
+    DESTDIR=/out ninja -C gtk4-layer-shell/build install && \
+    rm -rf gtk4-layer-shell /out/usr/include /out/usr/lib64/pkgconfig && \
+    find /out/usr -type f -executable -exec llvm-strip --strip-unneeded {} + 2>/dev/null || true && \
+    find /out/usr/lib64 -name '*.so*' -type f -exec llvm-strip --strip-unneeded {} + 2>/dev/null || true
+
+FROM scratch AS export
+COPY --from=builder /out/ /

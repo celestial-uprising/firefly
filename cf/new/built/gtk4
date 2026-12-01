@@ -32,6 +32,10 @@ RUN dnf install -y \
   mesa-libEGL-devel \
   iso-codes-devel \
   gobject-introspection-devel \
+  cairo-gobject-devel \
+  libtiff-devel \
+  gstreamer1-plugins-bad-free-devel \
+  glslc \
   gstreamer1-devel \
   gstreamer1-plugins-base-devel \
   gi-docgen \
@@ -68,6 +72,7 @@ RUN git clone --depth 1 --branch 4.18.4 https://gitlab.gnome.org/GNOME/gtk.git &
       --prefix=/usr \
       --libdir=lib64 \
       --buildtype=release \
+      --wrap-mode=nofallback \
       -Dc_args="${CFLAGS} -flto=full" \
       -Dcpp_args="${CXXFLAGS} -flto=full" \
       -Dc_link_args="-fuse-ld=lld -flto=full -O3 -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a" \
@@ -84,8 +89,6 @@ RUN git clone --depth 1 --branch 4.18.4 https://gitlab.gnome.org/GNOME/gtk.git &
       -Dvulkan=enabled \
       -Dcloudproviders=disabled \
       -Dcolord=disabled \
-      -Dandroid-runtime=disabled \
-      -Dsymbol-visibility=hidden \
       -Ddocumentation=false \
       -Dscreenshots=false \
       -Dman-pages=false \
