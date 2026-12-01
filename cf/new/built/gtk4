@@ -67,7 +67,7 @@ ENV CC="aoc" \
 
 WORKDIR /build
 
-RUN git clone --depth 1 --branch 4.18.4 https://gitlab.gnome.org/GNOME/gtk.git && \
+RUN git clone --depth 1 --branch 4.22.5 https://gitlab.gnome.org/GNOME/gtk.git && \
     meson setup gtk/build gtk \
       --prefix=/usr \
       --libdir=lib64 \
