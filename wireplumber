@@ -1,0 +1,74 @@
+# syntax=docker/dockerfile:1.7
+
+FROM fedora:44 AS builder
+
+ARG WIREPLUMBER_REF=master
+ARG AOCC_BIN_DIR=/opt/aocc/bin
+ARG AMDLIBM_LIB_DIR=/opt/amdlibm/lib
+ARG AMDLIBM_INC_DIR=/opt/amdlibm/include
+ARG CUSTOM_PREFIX=/opt/custom
+
+ENV PATH="${AOCC_BIN_DIR}:${CUSTOM_PREFIX}/bin:${PATH}" \
+    PKG_CONFIG_PATH="${CUSTOM_PREFIX}/lib64/pkgconfig:${CUSTOM_PREFIX}/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig" \
+    CC="aoc" \
+    CXX="aoc++" \
+    LD="ld.lld" \
+    AR="llvm-ar" \
+    NM="llvm-nm" \
+    RANLIB="llvm-ranlib" \
+    STRIP="llvm-strip" \
+    CPPFLAGS="-I${AMDLIBM_INC_DIR} -I${CUSTOM_PREFIX}/include" \
+    CFLAGS="-march=znver3 -O3 -flto=full -fPIC -ffast-math -fveclib=AMDLIBM -I${AMDLIBM_INC_DIR} -I${CUSTOM_PREFIX}/include" \
+    CXXFLAGS="-march=znver3 -O3 -flto=full -fPIC -ffast-math -fveclib=AMDLIBM -I${AMDLIBM_INC_DIR} -I${CUSTOM_PREFIX}/include" \
+    LDFLAGS="-fuse-ld=lld -Wl,-O3 -Wl,--lto=full -Wl,-zopt -L${AMDLIBM_LIB_DIR} -L${CUSTOM_PREFIX}/lib64 -Wl,-rpath-link,${AMDLIBM_LIB_DIR}:${CUSTOM_PREFIX}/lib64"
+
+RUN dnf -y install \
+        --setopt=install_weak_deps=False \
+        --setopt=tsflags=nodocs \
+        --setopt=keepcache=False \
+        git \
+        meson \
+        ninja-build \
+        pkgconf-pkg-config \
+        lld \
+        llvm \
+        glib2-devel \
+        pipewire-devel \
+        systemd-devel \
+    && dnf clean all \
+    && rm -rf /var/cache/dnf /var/cache/libdnf5
+
+WORKDIR /src
+
+RUN git clone --depth=1 --branch "${WIREPLUMBER_REF}" https://gitlab.freedesktop.org/pipewire/wireplumber.git /src/wireplumber
+
+RUN meson setup /src/wireplumber /src/build \
+        --buildtype=release \
+        --prefix=/usr \
+        --bindir=bin \
+        --libdir=lib64 \
+        --libexecdir=libexec \
+        --sysconfdir=/etc \
+        --localstatedir=/var \
+        -Db_lto=true \
+        -Dintrospection=disabled \
+        -Ddoc=disabled \
+        -Dmodules=true \
+        -Ddaemon=true \
+        -Dtools=true \
+        -Dsystem-lua=false \
+        -Dsystem-lua-version=auto \
+        -Delogind=disabled \
+        -Dsystemd=enabled \
+        -Dsystemd-system-service=false \
+        -Dsystemd-user-service=true \
+        -Dglib-supp='' \
+        -Dtests=false \
+        -Ddbus-tests=false \
+    && ninja -C /src/build -j"$(nproc)" \
+    && DESTDIR=/out ninja -C /src/build install \
+    && find /out/usr/bin /out/usr/lib64 -type f -executable -exec llvm-strip --strip-unneeded {} + 2>/dev/null || true \
+    && rm -rf /src/build /src/wireplumber /tmp/* /var/tmp/*
+
+FROM scratch AS artifact
+COPY --from=builder /out/ /

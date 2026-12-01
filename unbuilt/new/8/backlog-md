@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1
+# Project Firefly: Backlog.md (Fedora 44 / Bun single-file compiled ELF)
+FROM fedora:44 AS builder
+
+RUN dnf install -y --setopt=tsflags=nodocs \
+    git curl unzip ca-certificates \
+    && dnf clean all
+
+ENV BUN_INSTALL="/usr/local/bun"
+ENV PATH="${BUN_INSTALL}/bin:${PATH}"
+
+RUN curl -fsSL https://bun.sh/install | bash
+
+FROM builder AS compiler
+WORKDIR /build/backlog-md
+
+ARG REPO_URL=https://github.com/MrLesk/Backlog.md.git
+ARG REPO_REF=main
+
+RUN <<'EOF'
+set -euo pipefail
+
+mkdir -p /out/usr/bin
+git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" .
+
+bun install --frozen-lockfile
+bun run build 2>/dev/null || true
+bun build --compile --minify ./src/cli.ts --outfile /out/usr/bin/backlog
+
+if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then
+  cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin
+fi
+
+chmod 0755 /out/usr/bin/backlog
+test -x /out/usr/bin/backlog
+EOF
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

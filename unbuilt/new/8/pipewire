@@ -1,0 +1,155 @@
+# syntax=docker/dockerfile:1
+# Project Firefly: PipeWire
+# Fedora 44 + Zen3+ Builder (AOCC 6.0 / ld.lld / AMDLIBM, Static-First)
+FROM fedora:44 AS builder
+
+RUN dnf install -y --setopt=tsflags=nodocs \
+  git \
+  clang \
+  gcc \
+  gcc-c++ \
+  make \
+  cmake \
+  meson \
+  ninja-build \
+  pkgconf-pkg-config \
+  lld \
+  libstdc++-devel \
+  libstdc++-static \
+  libquadmath \
+  libquadmath-static \
+  dbus-devel \
+  glib2-devel \
+  systemd-devel \
+  alsa-lib-devel \
+  libudev-devel \
+  libsndfile-devel \
+  opus-devel \
+  sbc-devel \
+  fdk-aac-free-devel \
+  ldacBT-devel \
+  bluez-libs-devel \
+  libva-devel \
+  libdrm-devel \
+  libv4l-devel \
+  libcamera-devel \
+  libfreeaptx-devel \
+  liblc3-devel \
+  libmysofa-devel \
+  lilv-devel \
+  webrtc-audio-processing-devel \
+  openssl-devel \
+  openssl-libs-static \
+  ncurses-devel \
+  ncurses-static \
+  readline-devel \
+  readline-static \
+  avahi-devel \
+  libcanberra-devel \
+  libX11-devel \
+  libXfixes-devel \
+  vulkan-loader-devel \
+  vulkan-headers \
+  python3-docutils \  && dnf clean all
+
+COPY aocc-v6/aocc* /tmp/
+RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
+    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
+    rm -f /tmp/aocc*
+
+ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
+ENV PATH="${AOCC_DIR}/bin:${PATH}"
+ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"
+ENV LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}"
+ENV C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}"
+ENV CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
+
+ENV CC="aoc" \
+    CXX="aoc++" \
+    LD="ld.lld" \
+    AR="llvm-ar" \
+    RANLIB="llvm-ranlib" \
+    NM="llvm-nm" \
+    STRIP="llvm-strip" \
+    CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
+    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
+    LDFLAGS="-fuse-ld=lld -flto=full -O3 -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -L${AOCC_DIR}/lib -l:libamdlibm.a"
+
+FROM builder AS compiler
+
+ARG REPO_URL=https://gitlab.freedesktop.org/pipewire/pipewire.git
+ARG REPO_REF=master
+
+WORKDIR /build/pipewire
+RUN git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" . && \
+    meson setup build \
+      --prefix=/usr \
+      --libdir=/usr/lib64 \
+      --buildtype=plain \
+      --wrap-mode=nodownload \
+      -Db_lto=true \
+      -Db_pie=true \
+      -Db_ndebug=true \
+      -Ddefault_library=both \
+      -Dsession-managers=[] \
+      -Dtests=disabled \
+      -Dexamples=disabled \
+      -Dman=disabled \
+      -Ddocs=disabled \
+      -Dinstalled_tests=disabled \
+      -Dspa-plugins=enabled \
+      -Dalsa=enabled \
+      -Dpipewire-alsa=enabled \
+      -Dpipewire-jack=disabled \
+      -Djack=disabled \
+      -Dpipewire-v4l2=enabled \
+      -Dv4l2=enabled \
+      -Dlibcamera=enabled \
+      -Dbluez5=enabled \
+      -Dbluez5-backend-hsp-native=enabled \
+      -Dbluez5-backend-hfp-native=enabled \
+      -Dbluez5-backend-ofono=disabled \
+      -Dbluez5-backend-hsphfpd=disabled \
+      -Dbluez5-codec-aac=enabled \
+      -Dbluez5-codec-aptx=enabled \
+      -Dbluez5-codec-ldac=enabled \
+      -Dbluez5-codec-lc3=enabled \
+      -Dbluez5-codec-opus=enabled \
+      -Decho-cancel-webrtc=enabled \
+      -Dsndfile=enabled \
+      -Dopus=enabled \
+      -Ddbus=enabled \
+      -Dudev=enabled \
+      -Dsystemd=enabled \
+      -Dsystemd-system-service=enabled \
+      -Dsystemd-user-service=enabled \
+      -Davahi=enabled \
+      -Dvulkan=enabled \
+      -Dx11=enabled \
+      -Dx11-xfixes=enabled \
+      -Dlibcanberra=enabled \
+      -Dpw-cat=enabled \
+      -Dcompress-offload=enabled && \
+    ninja -C build -j"$(nproc)" && \
+    DESTDIR=/out ninja -C build install
+
+RUN if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
+      mkdir -p /out/usr/bin && cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin; \
+    fi && \
+    rm -rf /out/usr/include /out/usr/lib64/pkgconfig && \
+    if [ -d /out/usr ]; then \
+      find /out/usr -type f \( -executable -o -name "*.so*" \) | while IFS= read -r f; do \
+        if head -c 4 "$f" 2>/dev/null | grep -q $'\x7fELF'; then \
+          llvm-strip --strip-unneeded "$f"; \
+        fi; \
+      done; \
+      for bin in /out/usr/bin/*; do \
+        if [ -f "$bin" ] && [ -x "$bin" ] && head -c 4 "$bin" 2>/dev/null | grep -q $'\x7fELF'; then \
+          echo "=== NEEDED: $(basename "$bin") ==="; \
+          readelf -d "$bin" | sed -n 's/.*(NEEDED)[[:space:]]*Shared library: \[\([^]]*\)\].*/\1/p'; \
+        fi; \
+      done; \
+    fi
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

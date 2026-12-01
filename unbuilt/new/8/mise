@@ -1,0 +1,59 @@
+# syntax=docker/dockerfile:1
+# Project Firefly: mise (Fedora 44 / AOCC 6.0 / ld.lld / Rust / znver3)
+FROM fedora:44 AS builder
+
+RUN dnf install -y --setopt=tsflags=nodocs \
+    git curl ca-certificates gcc gcc-c++ glibc-devel libstdc++-devel libstdc++-static pkgconf-pkg-config openssl-devel lld \
+    && dnf clean all
+
+COPY aocc-v6/aocc* /tmp/
+RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
+    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
+    rm -f /tmp/aocc*
+
+ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0" \
+    CARGO_HOME="/usr/local/cargo" \
+    RUSTUP_HOME="/usr/local/rustup"
+ENV PATH="${AOCC_DIR}/bin:${CARGO_HOME}/bin:${PATH}" \
+    LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}" \
+    LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}" \
+    C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}" \
+    CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
+
+ENV CC="aoc" \
+    CXX="aoc++" \
+    LD="ld.lld" \
+    AR="llvm-ar" \
+    RANLIB="llvm-ranlib" \
+    NM="llvm-nm" \
+    STRIP="llvm-strip" \
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="aoc" \
+    RUSTFLAGS="-C target-cpu=znver3 -C link-arg=-fuse-ld=lld"
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal
+
+FROM builder AS compiler
+WORKDIR /build/mise
+
+ARG REPO_URL=https://github.com/jdx/mise.git
+ARG REPO_REF=main
+
+RUN <<'EOF'
+set -euo pipefail
+
+mkdir -p /out/usr/bin
+git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" .
+
+cargo build --release --locked
+install -m 0755 target/release/mise /out/usr/bin/mise
+
+if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then
+  cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin
+fi
+
+llvm-strip --strip-unneeded /out/usr/bin/mise 2>/dev/null || true
+test -x /out/usr/bin/mise
+EOF
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

@@ -80,14 +80,23 @@ mkdir -p /out
 git clone --depth 1 https://github.com/mpv-player/mpv.git .
 
 meson setup build \
-  --buildtype=release \
   --prefix=/usr \
   --bindir=bin \
   --libdir=lib64 \
+  --buildtype=plain \
   --prefer-static \
   -Db_lto=true \
+  -Db_pie=true \
+  -Dcplayer=true \
+  -Dlibmpv=true \
+  -Dtests=false \
   -Dwayland=enabled \
-  -Dvulkan=enabled
+  -Dvulkan=enabled \
+  -Dpipewire=enabled \
+  -Dx11=disabled \
+  -Djack=disabled \
+  -Dsdl2-audio=disabled \
+  -Dsndio=disabled
 
 ninja -C build -j16
 DESTDIR=/out ninja -C build install

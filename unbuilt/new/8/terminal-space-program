@@ -1,0 +1,35 @@
+# syntax=docker/dockerfile:1
+# Project Firefly: terminal-space-program (Fedora 44 / Go GOAMD64=v3 / ld.lld)
+FROM fedora:44 AS builder
+
+RUN dnf install -y --setopt=tsflags=nodocs \
+    git golang gcc gcc-c++ glibc-devel lld ca-certificates \
+    && dnf clean all
+
+FROM builder AS compiler
+WORKDIR /build/terminal-space-program
+
+ARG REPO_URL=https://github.com/jasonfen/terminal-space-program.git
+ARG REPO_REF=main
+
+ENV CGO_ENABLED="0" \
+    GOAMD64="v3" \
+    GOFLAGS="-buildmode=pie -trimpath"
+
+RUN <<'EOF'
+set -euo pipefail
+
+mkdir -p /out/usr/bin
+git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" .
+
+go build -ldflags="-s -w" -o /out/usr/bin/terminal-space-program ./cmd/terminal-space-program
+
+if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then
+  cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin
+fi
+
+test -x /out/usr/bin/terminal-space-program
+EOF
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

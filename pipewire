@@ -1,0 +1,172 @@
+# syntax=docker/dockerfile:1.7
+
+FROM fedora:44 AS builder
+
+ARG PIPEWIRE_REF=master
+ARG AOCC_BIN_DIR=/opt/aocc/bin
+ARG AMDLIBM_LIB_DIR=/opt/amdlibm/lib
+ARG AMDLIBM_INC_DIR=/opt/amdlibm/include
+ARG CUSTOM_PREFIX=/opt/custom
+
+ENV PATH="${AOCC_BIN_DIR}:${CUSTOM_PREFIX}/bin:${PATH}" \
+    PKG_CONFIG_PATH="${CUSTOM_PREFIX}/lib64/pkgconfig:${CUSTOM_PREFIX}/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig" \
+    CC="aoc" \
+    CXX="aoc++" \
+    LD="ld.lld" \
+    AR="llvm-ar" \
+    NM="llvm-nm" \
+    RANLIB="llvm-ranlib" \
+    STRIP="llvm-strip" \
+    CPPFLAGS="-I${AMDLIBM_INC_DIR} -I${CUSTOM_PREFIX}/include" \
+    CFLAGS="-march=znver3 -O3 -flto=full -fPIC -ffast-math -fveclib=AMDLIBM -I${AMDLIBM_INC_DIR} -I${CUSTOM_PREFIX}/include" \
+    CXXFLAGS="-march=znver3 -O3 -flto=full -fPIC -ffast-math -fveclib=AMDLIBM -I${AMDLIBM_INC_DIR} -I${CUSTOM_PREFIX}/include" \
+    LDFLAGS="-fuse-ld=lld -Wl,-O3 -Wl,--lto=full -Wl,-zopt -L${AMDLIBM_LIB_DIR} -L${CUSTOM_PREFIX}/lib64 -Wl,-rpath-link,${AMDLIBM_LIB_DIR}:${CUSTOM_PREFIX}/lib64"
+
+RUN dnf -y install \
+        --setopt=install_weak_deps=False \
+        --setopt=tsflags=nodocs \
+        --setopt=keepcache=False \
+        git \
+        meson \
+        ninja-build \
+        pkgconf-pkg-config \
+        lld \
+        llvm \
+        alsa-lib-devel \
+        bluez-libs-devel \
+        dbus-devel \
+        fftw-devel \
+        flatpak-devel \
+        glib2-devel \
+        gstreamer1-devel \
+        gstreamer1-plugins-base-devel \
+        libdrm-devel \
+        libebur128-devel \
+        libffado-devel \
+        libsndfile-devel \
+        libudev-devel \
+        libusb1-devel \
+        libva-devel \
+        ncurses-devel \
+        opus-devel \
+        pipewire-devel \
+        pulseaudio-libs-devel \
+        readline-devel \
+        roc-devel \
+        SDL2-devel \
+        selinux-policy-devel \
+        spandsp-devel \
+        systemd-devel \
+        webrtc-audio-processing-1-devel \
+    && dnf clean all \
+    && rm -rf /var/cache/dnf /var/cache/libdnf5
+
+WORKDIR /src
+
+RUN git clone --depth=1 --branch "${PIPEWIRE_REF}" https://gitlab.freedesktop.org/pipewire/pipewire.git /src/pipewire
+
+# Build and install PipeWire into /out
+RUN meson setup /src/pipewire /src/build \
+        --buildtype=release \
+        --prefix=/usr \
+        --bindir=bin \
+        --libdir=lib64 \
+        --libexecdir=libexec \
+        --sysconfdir=/etc \
+        --localstatedir=/var \
+        -Db_lto=true \
+        -Dsession-managers=[] \
+        -Ddocs=disabled \
+        -Dman=disabled \
+        -Dexamples=disabled \
+        -Dtests=disabled \
+        -Dinstalled_tests=disabled \
+        -Dtest=disabled \
+        -Dsndio=disabled \
+        -Dsnap=disabled \
+        -Dgsettings=disabled \
+        -Dgsettings-pulse-schema=disabled \
+        -Dx11=disabled \
+        -Dx11-xfixes=disabled \
+        -Dsystemd-system-service=disabled \
+        -Dlibcanberra=disabled \
+        -Davb=disabled \
+        -Davb-virtual=disabled \
+        -Davahi=disabled \
+        -Draop=disabled \
+        -Dlibffado=disabled \
+        -Devl=disabled \
+        -Dlv2=disabled \
+        -Dlibmysofa=disabled \
+        -Donnxruntime=disabled \
+        -Dvolume=disabled \
+        -Dlibpulse=enabled \
+        -Dvulkan=enabled \
+        -Dv4l2=enabled \
+        -Dpipewire-v4l2=enabled \
+        -Dlibcamera=enabled \
+        -Dvideoconvert=enabled \
+        -Dvideotestsrc=enabled \
+        -Dbluez5=enabled \
+        -Dopus=enabled \
+        -Dsndfile=enabled \
+        -Dbluez5-codec-aptx=enabled \
+        -Dbluez5-codec-ldac=enabled \
+        -Dbluez5-codec-ldac-dec=enabled \
+        -Dbluez5-codec-lhdc=enabled \
+        -Dbluez5-codec-ssc=enabled \
+        -Dbluez5-codec-aac=enabled \
+        -Dbluez5-codec-lc3plus=enabled \
+        -Dbluez5-codec-opus=enabled \
+        -Dbluez5-codec-lc3=enabled \
+        -Dbluez5-codec-g722=enabled \
+        -Dbluez5-plc-spandsp=enabled \
+        -Dflatpak=enabled \
+        -Dffmpeg=enabled \
+        -Dpw-cat-ffmpeg=enabled \
+        -Dfftw=enabled \
+        -Dselinux=enabled \
+        -Dlibsystemd=enabled \
+        -Dlogind=enabled \
+        -Dlogind-provider=libsystemd \
+        -Dsystemd-user-service=enabled \
+        -Dalsa=enabled \
+        -Dpipewire-alsa=enabled \
+        -Dcompress-offload=enabled \
+        -Dspa-plugins=enabled \
+        -Dsupport=enabled \
+        -Dcontrol=enabled \
+        -Daudiomixer=enabled \
+        -Daudioconvert=enabled \
+        -Daudiotestsrc=enabled \
+        -Ddbus=enabled \
+        -Dudev=enabled \
+        -Dgstreamer=enabled \
+        -Dgstreamer-device-provider=enabled \
+        -Dlibusb=enabled \
+        -Dpw-cat=enabled \
+        -Dpipewire-jack=enabled \
+        -Djack=enabled \
+        -Djack-devel=true \
+        -Droc=enabled \
+        -Dsdl2=enabled \
+        -Decho-cancel-webrtc=enabled \
+        -Debur128=enabled \
+        -Dreadline=enabled \
+        -Dlegacy-rtkit=true \
+        -Drlimits-install=true \
+        -Drlimits-match='@pipewire' \
+        -Drlimits-rtprio=95 \
+        -Drlimits-memlock='4194304' \
+        -Drlimits-nice=-19 \
+        -Drtprio-server=88 \
+        -Drtprio-client=83 \
+        -Dpam-defaults-install=true \
+        -Dpam-memlock-default=8192 \
+    && ninja -C /src/build -j"$(nproc)" \
+    && DESTDIR=/out ninja -C /src/build install \
+    && find /out/usr/bin /out/usr/lib64 -type f -executable -exec llvm-strip --strip-unneeded {} + 2>/dev/null || true \
+    && rm -rf /src/build /src/pipewire /tmp/* /var/tmp/*
+
+FROM scratch AS artifact
+COPY --from=builder /out/ /

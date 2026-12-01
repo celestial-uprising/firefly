@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1
+# Project Firefly: php-terminal-gameboy-emulator (Fedora 44 / PHP CLI staged under /out/usr)
+FROM fedora:44 AS builder
+
+RUN dnf install -y --setopt=tsflags=nodocs \
+    git php-cli composer ca-certificates \
+    && dnf clean all
+
+FROM builder AS compiler
+WORKDIR /build/php-gameboy
+
+ARG REPO_URL=https://github.com/gabrielrcouto/php-terminal-gameboy-emulator.git
+ARG REPO_REF=master
+
+RUN <<'EOF'
+set -euo pipefail
+
+mkdir -p /out/usr/bin /out/usr/share/php-gameboy
+git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" .
+
+composer install --no-dev --optimize-autoloader --no-interaction
+cp -a bin src vendor composer.json /out/usr/share/php-gameboy/
+
+cat <<'WRAP' > /out/usr/bin/php-gameboy
+#!/usr/bin/env bash
+set -euo pipefail
+exec /usr/bin/php /usr/share/php-gameboy/bin/php-gameboy "$@"
+WRAP
+
+if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then
+  cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin
+fi
+
+chmod 0755 /out/usr/bin/php-gameboy
+test -x /out/usr/bin/php-gameboy
+EOF
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

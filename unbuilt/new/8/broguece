@@ -1,0 +1,63 @@
+# syntax=docker/dockerfile:1
+# Project Firefly: BrogueCE (Fedora 44 / AOCC 6.0 / ld.lld / AMDLIBM / znver3)
+FROM fedora:44 AS builder
+
+RUN dnf install -y --setopt=tsflags=nodocs \
+    file git make gcc gcc-c++ glibc-devel libstdc++-devel libstdc++-static \
+    ncurses-devel SDL2-devel SDL2_image-devel lld \
+    && dnf clean all
+
+COPY aocc-v6/aocc* /tmp/
+RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
+    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
+    rm -f /tmp/aocc*
+
+ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
+ENV PATH="${AOCC_DIR}/bin:${PATH}" \
+    LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}" \
+    LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}" \
+    C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}" \
+    CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
+
+ENV CC="aoc" \
+    CXX="aoc++" \
+    LD="ld.lld" \
+    AR="llvm-ar" \
+    RANLIB="llvm-ranlib" \
+    NM="llvm-nm" \
+    STRIP="llvm-strip" \
+    GCC_DIR="/usr/lib/gcc/x86_64-redhat-linux/16"
+
+ENV CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fveclib=AMDLIBM --gcc-install-dir=${GCC_DIR}" \
+    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fveclib=AMDLIBM --gcc-install-dir=${GCC_DIR}" \
+    LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed -l:libamdlibm.a"
+
+FROM builder AS compiler
+WORKDIR /build/broguece
+
+ARG REPO_URL=https://github.com/tmewett/BrogueCE.git
+ARG REPO_REF=master
+
+RUN <<'EOF'
+set -euo pipefail
+
+mkdir -p /out/usr/bin /out/usr/share/broguece
+git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" .
+
+make -j"$(nproc)" bin/brogue CC="${CC}" CFLAGS="${CFLAGS}" LDFLAGS="${LDFLAGS}"
+
+install -m 0755 bin/brogue /out/usr/bin/brogue
+if [ -d bin/assets ]; then
+  cp -a bin/assets /out/usr/share/broguece/
+fi
+
+if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then
+  cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin
+fi
+
+llvm-strip --strip-unneeded /out/usr/bin/brogue 2>/dev/null || true
+test -x /out/usr/bin/brogue
+EOF
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

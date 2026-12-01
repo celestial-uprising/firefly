@@ -1,0 +1,86 @@
+# syntax=docker/dockerfile:1
+# Project Firefly: pynvim
+# Fedora 44 + Zen3+ Builder (AOCC 6.0 / ld.lld / AMDLIBM, Static-First)
+FROM fedora:44 AS builder
+
+RUN dnf install -y --setopt=tsflags=nodocs \
+  git \
+  clang \
+  gcc \
+  gcc-c++ \
+  make \
+  cmake \
+  meson \
+  ninja-build \
+  pkgconf-pkg-config \
+  lld \
+  libstdc++-devel \
+  libstdc++-static \
+  libquadmath \
+  libquadmath-static \
+  python3 \
+  python3-devel \
+  python3-pip \
+  python3-setuptools \
+  python3-wheel \
+  python3-msgpack \
+  python3-greenlet \  && dnf clean all
+
+COPY aocc-v6/aocc* /tmp/
+RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
+    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
+    rm -f /tmp/aocc*
+
+ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
+ENV PATH="${AOCC_DIR}/bin:${PATH}"
+ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"
+ENV LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}"
+ENV C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}"
+ENV CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
+
+ENV CC="aoc" \
+    CXX="aoc++" \
+    LD="ld.lld" \
+    AR="llvm-ar" \
+    RANLIB="llvm-ranlib" \
+    NM="llvm-nm" \
+    STRIP="llvm-strip" \
+    CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
+    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
+    LDFLAGS="-fuse-ld=lld -flto=full -O3 -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -L${AOCC_DIR}/lib -l:libamdlibm.a"
+
+FROM builder AS compiler
+
+ARG REPO_URL=https://github.com/neovim/pynvim.git
+ARG REPO_REF=master
+
+WORKDIR /build/pynvim
+RUN git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" . && \
+    python3 -m pip install \
+      --no-cache-dir \
+      --no-build-isolation \
+      --no-deps \
+      --prefix=/usr \
+      --root=/out \
+      .
+
+RUN if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
+      mkdir -p /out/usr/bin && cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin; \
+    fi && \
+    rm -rf /out/usr/include /out/usr/lib64/pkgconfig && \
+    if [ -d /out/usr ]; then \
+      find /out/usr -type f \( -executable -o -name "*.so*" \) | while IFS= read -r f; do \
+        if head -c 4 "$f" 2>/dev/null | grep -q $'\x7fELF'; then \
+          llvm-strip --strip-unneeded "$f"; \
+        fi; \
+      done; \
+      for bin in /out/usr/bin/*; do \
+        if [ -f "$bin" ] && [ -x "$bin" ] && head -c 4 "$bin" 2>/dev/null | grep -q $'\x7fELF'; then \
+          echo "=== NEEDED: $(basename "$bin") ==="; \
+          readelf -d "$bin" | sed -n 's/.*(NEEDED)[[:space:]]*Shared library: \[\([^]]*\)\].*/\1/p'; \
+        fi; \
+      done; \
+    fi
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

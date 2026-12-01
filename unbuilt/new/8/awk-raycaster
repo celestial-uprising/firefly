@@ -1,0 +1,38 @@
+# syntax=docker/dockerfile:1
+# Project Firefly: awk-raycaster (Fedora 44 / gawk staged under /out/usr)
+FROM fedora:44 AS builder
+
+RUN dnf install -y --setopt=tsflags=nodocs \
+    git gawk ca-certificates \
+    && dnf clean all
+
+FROM builder AS compiler
+WORKDIR /build/awk-raycaster
+
+ARG REPO_URL=https://github.com/TheMozg/awk-raycaster.git
+ARG REPO_REF=master
+
+RUN <<'EOF'
+set -euo pipefail
+
+mkdir -p /out/usr/bin /out/usr/share/awk-raycaster
+git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" .
+
+install -m 0644 awkaster.awk /out/usr/share/awk-raycaster/awkaster.awk
+
+cat <<'WRAP' > /out/usr/bin/awkaster
+#!/usr/bin/env bash
+set -euo pipefail
+exec /usr/bin/gawk -f /usr/share/awk-raycaster/awkaster.awk "$@"
+WRAP
+
+if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then
+  cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin
+fi
+
+chmod 0755 /out/usr/bin/awkaster
+test -x /out/usr/bin/awkaster
+EOF
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

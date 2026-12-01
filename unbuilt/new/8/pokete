@@ -1,0 +1,40 @@
+# syntax=docker/dockerfile:1
+# Project Firefly: pokete (Fedora 44 / Python staged under /out/usr)
+FROM fedora:44 AS builder
+
+RUN dnf install -y --setopt=tsflags=nodocs \
+    git python3 python3-pip ca-certificates \
+    && dnf clean all
+
+FROM builder AS compiler
+WORKDIR /build/pokete
+
+ARG REPO_URL=https://github.com/lxgr-linux/pokete.git
+ARG REPO_REF=master
+
+RUN <<'EOF'
+set -euo pipefail
+
+mkdir -p /out/usr/bin /out/usr/share/pokete
+git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" .
+
+pip install --no-cache-dir --root /out --prefix /usr --break-system-packages scrap_engine
+cp -a src/pokete /out/usr/share/pokete/
+python3 -m compileall -q /out/usr/share/pokete /out/usr/lib /out/usr/lib64 2>/dev/null || true
+
+cat <<'WRAP' > /out/usr/bin/pokete
+#!/usr/bin/env bash
+set -euo pipefail
+PYTHONPATH="/usr/share/pokete${PYTHONPATH:+:${PYTHONPATH}}" exec /usr/bin/python3 -m pokete "$@"
+WRAP
+
+if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then
+  cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin
+fi
+
+chmod 0755 /out/usr/bin/pokete
+test -x /out/usr/bin/pokete
+EOF
+
+FROM scratch AS export
+COPY --from=compiler /out/ /
