@@ -1,6 +1,5 @@
-# syntax=docker/dockerfile:1
-# Target: x86_64 AMD Zen 3 (znver3) on Fedora 44 with AOCC 6.0 + ld.lld + AMDLIBM
-
+# Project Firefly: dunst
+# Fedora 44 + Zen3+ Builder (AOCC 6.0 / ld.lld / AMDLIBM)
 FROM fedora:44 AS builder
 
 RUN dnf install -y --setopt=tsflags=nodocs \
@@ -28,6 +27,9 @@ ENV CC="aoc" \
     RANLIB="llvm-ranlib" \
     NM="llvm-nm" \
     STRIP="llvm-strip" \
+    CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
+    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
+    LDFLAGS="-fuse-ld=lld -flto=full -O3 -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a" \
     MAKEFLAGS="-j16" \
     CMAKE_BUILD_PARALLEL_LEVEL="16" \
     NINJA_STATUS="[%f/%t] "
@@ -40,19 +42,35 @@ ARG REPO_REF=master
 RUN dnf install -y --setopt=tsflags=nodocs \
     glib2-devel pango-devel cairo-devel gdk-pixbuf2-devel \
     wayland-devel wayland-protocols-devel dbus-devel \
-    libnotify-devel libX11-devel libXinerama-devel libXrandr-devel libXScrnSaver-devel \
+    libnotify-devel systemd-devel bash-completion zsh fish \
     && dnf clean all
 
 WORKDIR /build/src
 RUN git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" . && \
     mkdir -p /out
 
-RUN CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
-    LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a" \
-    make -j"$(nproc)" PREFIX=/usr SYSCONFDIR=/etc WAYLAND=1 X11=1 && \
-    make install DESTDIR=/out PREFIX=/usr SYSCONFDIR=/etc WAYLAND=1 X11=1
+RUN make -j"$(nproc)" \
+      PREFIX=/usr \
+      SYSCONFDIR=/etc \
+      WAYLAND=1 \
+      X11=0 \
+      MAN=0 \
+      DOC=0 \
+      DUNSTIFY=1 \
+      SYSTEMD=1 \
+      COMPLETIONS=1 && \
+    make install \
+      DESTDIR=/out \
+      PREFIX=/usr \
+      SYSCONFDIR=/etc \
+      WAYLAND=1 \
+      X11=0 \
+      MAN=0 \
+      DOC=0 \
+      DUNSTIFY=1 \
+      SYSTEMD=1 \
+      COMPLETIONS=1
 
-# Normalize /out/usr/sbin -> /out/usr/bin, clean dev clutter, strip binaries, and inspect NEEDED libs
 RUN if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
       mkdir -p /out/usr/bin && cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin; \
     fi && \
