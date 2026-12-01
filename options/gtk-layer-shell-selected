@@ -1,0 +1,6 @@
+examples false
+docs false
+tests false
+smoke-tests false
+introspection UNKNOWN
+vapi UNKNOWN

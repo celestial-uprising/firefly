@@ -32,6 +32,8 @@ RUN dnf install -y \
   mesa-libEGL-devel \
   iso-codes-devel \
   gobject-introspection-devel \
+  gstreamer1-devel \
+  gstreamer1-plugins-base-devel \
   gi-docgen \
   sassc \
   && dnf clean all
@@ -55,9 +57,9 @@ ENV CC="aoc" \
     RANLIB="llvm-ranlib" \
     NM="llvm-nm" \
     STRIP="llvm-strip" \
-    CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
-    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
-    LDFLAGS="-fuse-ld=lld -O3 -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings"
+    CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
+    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
+    LDFLAGS="-fuse-ld=lld -flto=full -O3 -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
 
 WORKDIR /build
 
@@ -70,14 +72,28 @@ RUN git clone --depth 1 --branch 4.18.4 https://gitlab.gnome.org/GNOME/gtk.git &
       -Dcpp_args="${CXXFLAGS} -flto=full" \
       -Dc_link_args="-fuse-ld=lld -flto=full -O3 -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a" \
       -Dcpp_link_args="-fuse-ld=lld -flto=full -O3 -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a" \
-      -Dwayland-backend=true \
       -Dx11-backend=false \
-      -Dbuild-demos=false \
+      -Dwayland-backend=true \
+      -Dbroadway-backend=false \
+      -Dwin32-backend=false \
+      -Dmacos-backend=false \
+      -Dandroid-backend=false \
+      -Dmedia-gstreamer=enabled \
+      -Dprint-cpdb=disabled \
+      -Dprint-cups=disabled \
+      -Dvulkan=enabled \
+      -Dcloudproviders=disabled \
+      -Dcolord=disabled \
+      -Dandroid-runtime=disabled \
+      -Dsymbol-visibility=hidden \
+      -Ddocumentation=false \
+      -Dscreenshots=false \
+      -Dman-pages=false \
+      -Dprofile=default \
+      -Dbuild-testsuite=false \
       -Dbuild-examples=false \
       -Dbuild-tests=false \
-      -Dbuild-testsuite=false \
-      -Ddocumentation=false \
-      -Dman-pages=false && \
+      -Dbuild-demos=false && \
     ninja -C gtk/build -j16 && \
     DESTDIR=/out ninja -C gtk/build install && \
     rm -rf gtk /out/usr/include /out/usr/lib64/pkgconfig && \
