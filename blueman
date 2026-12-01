@@ -1,5 +1,5 @@
-# Project Firefly: blueman (Zen3+ / AOCC 6.0)
-# Fedora 44 Builder
+# Project Firefly: blueman
+# Fedora 44 + Zen3+ Builder (AOCC 6.0 / ld.lld / AMDLIBM)
 FROM fedora:44 AS builder
 
 RUN dnf install -y --setopt=tsflags=nodocs \
@@ -46,9 +46,9 @@ ENV CC="aoc" \
     RANLIB="llvm-ranlib" \
     NM="llvm-nm" \
     STRIP="llvm-strip" \
-    CFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
-    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
-    LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
+    CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
+    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
+    LDFLAGS="-fuse-ld=lld -flto=full -O3 -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
 
 FROM builder AS compiler
 WORKDIR /build/blueman
@@ -62,7 +62,8 @@ RUN git clone --depth 1 https://github.com/blueman-project/blueman.git . && \
       --sysconfdir=/etc \
       --prefer-static \
       -Db_lto=true \
-      -Dpolicykit=true && \
+      -Dpolicykit=true \
+      -Druntime_deps_check=true && \
     ninja -C build -j16 && \
     DESTDIR=/out ninja -C build install && \
     if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
