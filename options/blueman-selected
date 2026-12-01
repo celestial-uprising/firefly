@@ -1,0 +1,5 @@
+runtime_deps_check true
+policykit true
+pulseaudio UNKNOWN
+sendto-plugins NONE
+thunar-sendto NONE

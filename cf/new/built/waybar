@@ -1,13 +1,57 @@
 # syntax=docker/dockerfile:1
-# Target: x86_64 AMD Zen 3 (znver3) on Fedora 44 with AOCC 6.0 + ld.lld + AMDLIBM
-
+# Project Firefly: Waybar
+# Fedora 44 + Zen3+ Builder (AOCC 6.0 / ld.lld / AMDLIBM / Static C++mm)
 FROM fedora:44 AS builder
 
-RUN dnf install -y --setopt=tsflags=nodocs \
-    file git curl ca-certificates make cmake ninja-build meson scdoc \
-    pkgconf-pkg-config gcc gcc-c++ glibc-devel libstdc++-devel libstdc++-static \
-    libquadmath libquadmath-static lld \
-    && dnf clean all
+RUN dnf install -y \
+  git \
+  m4 \
+  gcc \
+  gcc-c++ \
+  make \
+  cmake \
+  meson \
+  ninja-build \
+  pkgconf-pkg-config \
+  perl \
+  perl-XML-Parser \
+  libxslt \
+  docbook-style-xsl \
+  mm-common \
+  doxygen \
+  graphviz \
+  python3-packaging \
+  python3-mako \
+  scdoc \
+  lld \
+  libquadmath \
+  wayland-devel \
+  wayland-protocols-devel \
+  glib2-devel \
+  atk-devel \
+  cairo-devel \
+  pango-devel \
+  gdk-pixbuf2-devel \
+  gtk3-devel \
+  gtk-layer-shell-devel \
+  libdbusmenu-gtk3-devel \
+  pipewire-devel \
+  wireplumber-devel \
+  systemd-devel \
+  libevdev-devel \
+  libinput-devel \
+  libnl3-devel \
+  libxkbcommon-devel \
+  jsoncpp-devel \
+  fmt-devel \
+  spdlog-devel \
+  upower-devel \
+  date-devel \
+  fftw-devel \
+  iniparser-devel \
+  playerctl-devel \
+  libmpdclient-devel \
+  && dnf clean all
 
 COPY aocc-v6/aocc* /tmp/
 RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
@@ -15,11 +59,11 @@ RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
     rm -f /tmp/aocc*
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
-ENV PATH="${AOCC_DIR}/bin:${PATH}" \
-    LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}" \
-    LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}" \
-    C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}" \
-    CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
+ENV PATH="${AOCC_DIR}/bin:${PATH}"
+ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"
+ENV LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}"
+ENV C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}"
+ENV CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
 
 ENV CC="aoc" \
     CXX="aoc++" \
@@ -28,134 +72,153 @@ ENV CC="aoc" \
     RANLIB="llvm-ranlib" \
     NM="llvm-nm" \
     STRIP="llvm-strip" \
-    MAKEFLAGS="-j16" \
-    CMAKE_BUILD_PARALLEL_LEVEL="16" \
-    NINJA_STATUS="[%f/%t] "
+    CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -zopt -fscalar-transform -floop-transform" \
+    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -zopt -fscalar-transform -floop-transform" \
+    LDFLAGS="-fuse-ld=lld"
+
+ENV STATIC_PREFIX="/opt/firefly-static"
+ENV PKG_CONFIG_PATH="${STATIC_PREFIX}/lib64/pkgconfig:${STATIC_PREFIX}/lib/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig"
+ENV PKG_CONFIG_LIBDIR="${STATIC_PREFIX}/lib64/pkgconfig:${STATIC_PREFIX}/lib/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig"
+ENV LIBRARY_PATH="${STATIC_PREFIX}/lib64:${STATIC_PREFIX}/lib:${LIBRARY_PATH}"
+ENV LD_LIBRARY_PATH="${STATIC_PREFIX}/lib64:${STATIC_PREFIX}/lib:${LD_LIBRARY_PATH}"
+
+WORKDIR /build
+
+# 1. Static libsigc++-2.0
+RUN git clone --depth 1 --branch 2.12.1 https://github.com/libsigcplusplus/libsigcplusplus.git && \
+    meson setup libsigcplusplus/build libsigcplusplus \
+      --prefix="${STATIC_PREFIX}" \
+      --libdir=lib64 \
+      --buildtype=release \
+      --default-library=static \
+      -Dbuild-documentation=false \
+      -Dbuild-examples=false \
+      -Dbenchmark=false && \
+    ninja -C libsigcplusplus/build -j16 install && \
+    rm -rf libsigcplusplus
+
+# 2. Static glibmm-2.4
+RUN git clone --depth 1 --branch 2.66.7 https://gitlab.gnome.org/GNOME/glibmm.git && \
+    meson setup glibmm/build glibmm \
+      --prefix="${STATIC_PREFIX}" \
+      --libdir=lib64 \
+      --buildtype=release \
+      --default-library=static \
+      -Dbuild-documentation=false \
+      -Dbuild-examples=false \
+      -Dwarnings=min && \
+    ninja -C glibmm/build -j16 install && \
+    find glibmm/build -name '*extra_defs*' -exec cp -v {} "${STATIC_PREFIX}/lib64/" \; && \
+    rm -rf glibmm
+
+# 3. Static atkmm-1.6
+RUN git clone --depth 1 --branch 2.28.4 https://gitlab.gnome.org/GNOME/atkmm.git && \
+    meson setup atkmm/build atkmm \
+      --prefix="${STATIC_PREFIX}" \
+      --libdir=lib64 \
+      --buildtype=release \
+      --default-library=static \
+      -Dbuild-documentation=false \
+      -Dwarnings=min && \
+    ninja -C atkmm/build -j16 install && \
+    rm -rf atkmm
+
+# 4. Static cairomm-1.0
+RUN git clone --depth 1 --branch 1.14.5 https://gitlab.freedesktop.org/cairo/cairomm.git && \
+    meson setup cairomm/build cairomm \
+      --prefix="${STATIC_PREFIX}" \
+      --libdir=lib64 \
+      --buildtype=release \
+      --default-library=static \
+      -Dbuild-documentation=false \
+      -Dbuild-examples=false \
+      -Dbuild-tests=false \
+      -Dwarnings=min && \
+    ninja -C cairomm/build -j16 install && \
+    rm -rf cairomm
+
+# 5. Static pangomm-1.4
+RUN git clone --depth 1 --branch 2.46.4 https://gitlab.gnome.org/GNOME/pangomm.git && \
+    meson setup pangomm/build pangomm \
+      --prefix="${STATIC_PREFIX}" \
+      --libdir=lib64 \
+      --buildtype=release \
+      --default-library=static \
+      -Dbuild-documentation=false \
+      -Dwarnings=min && \
+    ninja -C pangomm/build -j16 install && \
+    rm -rf pangomm
+
+# 6. Static gtkmm-3.0
+RUN git clone --depth 1 --branch 3.24.9 https://gitlab.gnome.org/GNOME/gtkmm.git && \
+    meson setup gtkmm/build gtkmm \
+      --prefix="${STATIC_PREFIX}" \
+      --libdir=lib64 \
+      --buildtype=release \
+      --default-library=static \
+      -Dbuild-demos=false \
+      -Dbuild-documentation=false \
+      -Dbuild-tests=false \
+      -Dwarnings=min && \
+    ninja -C gtkmm/build -j16 install && \
+    rm -rf gtkmm
+
+RUN find "${STATIC_PREFIX}" -name '*.so*' -delete
 
 FROM builder AS compiler
+WORKDIR /build
 
-ARG REPO_URL=https://github.com/Alexays/Waybar.git
-ARG REPO_REF=master
-
-RUN dnf install -y --setopt=tsflags=nodocs \
-    gobject-introspection-devel python3-packaging ncurses \
-    'pkgconfig(date)' \
-    'pkgconfig(dbusmenu-gtk3-0.4)' \
-    'pkgconfig(fmt)' \
-    'pkgconfig(gdk-pixbuf-2.0)' \
-    'pkgconfig(gio-unix-2.0)' \
-    'pkgconfig(gtk-layer-shell-0)' \
-    'pkgconfig(gtkmm-3.0)' \
-    'pkgconfig(jsoncpp)' \
-    'pkgconfig(libgps)' \
-    'pkgconfig(libinput)' \
-    'pkgconfig(libnl-3.0)' \
-    'pkgconfig(libnl-genl-3.0)' \
-    'pkgconfig(libpipewire-0.3)' \
-    'pkgconfig(libudev)' \
-    'pkgconfig(playerctl)' \
-    'pkgconfig(spdlog)' \
-    'pkgconfig(systemd)' \
-    'pkgconfig(upower-glib)' \
-    'pkgconfig(wayland-client)' \
-    'pkgconfig(wayland-cursor)' \
-    'pkgconfig(wayland-protocols)' \
-    'pkgconfig(wireplumber-0.5)' \
-    'pkgconfig(xkbregistry)' \
-    && dnf clean all
-
-ENV GCC_DIR="/usr/lib/gcc/x86_64-redhat-linux/16"
-ENV CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM --gcc-install-dir=${GCC_DIR}" \
-    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM --gcc-install-dir=${GCC_DIR}" \
-    LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
-
-# Build static libsigc++-2.0 from source into /usr prior to Waybar
-RUN <<'EOF'
-set -euo pipefail
-
-# Ensure no dynamic libsigc-2.0 shared libs exist in /usr/lib64
-rm -f /usr/lib64/libsigc-2.0.so*
-
-rm -rf /build/libsigc++ && mkdir -p /build/libsigc++
-git clone --depth 1 --branch 2.12.2 https://github.com/libsigcplusplus/libsigcplusplus.git /build/libsigc++
-meson setup /build/libsigc++/build /build/libsigc++ \
-  --prefix=/usr \
-  --libdir=lib64 \
-  --default-library=static \
-  -Db_lto=true \
-  -Dbuild-tests=false \
-  -Dbuild-examples=false \
-  -Dbuild-documentation=false
-ninja -C /build/libsigc++/build -j"$(nproc)"
-ninja -C /build/libsigc++/build install
-
-# Remove any shared libsigc-2.0 .so if created, keeping only the static archive
-rm -f /usr/lib64/libsigc-2.0.so*
-SIGC_A="$(find /usr/lib64 -name 'libsigc-2.0.a' | head -n1)"
-test -n "$SIGC_A" && test -f "$SIGC_A"
-
-# Rewrite sigc++-2.0.pc so pkg-config points directly to the static archive
-SIGC_PC="$(find /usr/lib64/pkgconfig -name 'sigc++-2.0*.pc' | head -n1)"
-if [ -n "$SIGC_PC" ] && [ -f "$SIGC_PC" ]; then
-  sed -i "s|-lsigc-2.0|-Wl,-Bstatic -l:libsigc-2.0.a -Wl,-Bdynamic|g" "$SIGC_PC"
-fi
-EOF
-
-WORKDIR /build/src
-RUN <<'EOF'
-set -euo pipefail
-
-mkdir -p /out/usr/bin /out/usr/lib64 /out/usr/share
-git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" .
-
-# Explicitly force static linking of libsigc-2.0.a in link flags
-export LDFLAGS="${LDFLAGS} -Wl,-Bstatic -l:libsigc-2.0.a -Wl,-Bdynamic"
-
-meson setup build \
-  --prefix=/usr \
-  --bindir=bin \
-  --libdir=lib64 \
-  --sbindir=bin \
-  --buildtype=release \
-  --prefer-static \
-  -Db_lto=true \
-  -Dcava=disabled \
-  -Dmpd=disabled \
-  -Dpipewire=enabled \
-  -Dpulseaudio=disabled \
-  -Djack=disabled \
-  -Dsndio=disabled \
-  -Dlibevdev=disabled \
-  -Dtests=disabled
-
-ninja -C build -j"$(nproc)"
-DESTDIR=/out ninja -C build install
-
-if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then
-  mkdir -p /out/usr/bin
-  cp -a /out/usr/sbin/. /out/usr/bin/
-  rm -rf /out/usr/sbin
-fi
-
-rm -rf /out/usr/include /out/usr/lib64/pkgconfig
-
-if [ -d /out/usr ]; then
-  find /out/usr -type f \( -executable -o -name "*.so*" \) \
-    -exec llvm-strip --strip-unneeded {} + 2>/dev/null || true
-  for bin in /out/usr/bin/*; do
-    if [ -f "$bin" ] && [ -x "$bin" ] && file -b "$bin" | grep -q "ELF"; then
-      echo "=== NEEDED: $(basename "$bin") ==="
-      readelf -d "$bin" | awk '/NEEDED/ {print $5}' || true
-      if readelf -d "$bin" | awk '/NEEDED/ {print $5}' | grep -q "sigc"; then
-        echo "ERROR: $bin still dynamically links libsigc!" >&2
-        exit 1
-      fi
-    fi
-  done
-fi
-
-test -x /out/usr/bin/waybar
-EOF
+RUN git clone --depth 1 https://github.com/Alexays/Waybar.git && \
+    meson setup Waybar/build Waybar \
+      --prefix=/usr \
+      --libdir=lib64 \
+      --buildtype=release \
+      --prefer-static \
+      -Dc_args="${CFLAGS} -flto=full" \
+      -Dcpp_args="${CXXFLAGS} -flto=full" \
+      -Dc_link_args="-fuse-ld=lld -flto=full -O3 -L${STATIC_PREFIX}/lib64" \
+      -Dcpp_link_args="-fuse-ld=lld -flto=full -O3 -L${STATIC_PREFIX}/lib64" \
+      -Dlibcxx=false \
+      -Dlibinput=enabled \
+      -Dlibnl=enabled \
+      -Dlibudev=enabled \
+      -Dupower_glib=enabled \
+      -Dpipewire=enabled \
+      -Dmpris=enabled \
+      -Ddbusmenu-gtk=enabled \
+      -Dmpd=enabled \
+      -Drfkill=enabled \
+      -Dlogind=enabled \
+      -Dexperimental=true \
+      -Dwireplumber=enabled \
+      -Dniri=true \
+      -Dlibevdev=enabled \
+      -Dlogin-proxy=true \
+      -Dpulseaudio=disabled \
+      -Dsystemd=disabled \
+      -Dman-pages=disabled \
+      -Dsndio=disabled \
+      -Djack=disabled \
+      -Dcava=disabled \
+      -Dmango=false \
+      -Dumbriel=false \
+      -Dgps=disabled \
+      -Dwwan=disabled \
+      -Dtests=disabled && \
+    ninja -C Waybar/build -j16 && \
+    DESTDIR=/out ninja -C Waybar/build install && \
+    rm -rf Waybar /out/usr/include /out/usr/lib64/pkgconfig && \
+    llvm-strip --strip-unneeded /out/usr/bin/waybar && \
+    test -x /out/usr/bin/waybar && \
+    echo "=== Auditing Waybar ELF NEEDED entries ===" && \
+    NEEDED_LIBS=$(readelf -d /out/usr/bin/waybar | awk -F'[][]' '/NEEDED/ {print $2}') && \
+    echo "$NEEDED_LIBS" && \
+    for forbidden in libsigc libglibmm libatkmm libcairomm libpangomm libgtkmm libgps libsndio libpulse libamdlibm; do \
+      if echo "$NEEDED_LIBS" | grep -q "$forbidden"; then \
+        echo "FAIL: Forbidden dynamic dependency detected: $forbidden"; \
+        exit 1; \
+      fi; \
+    done
 
 FROM scratch AS export
 COPY --from=compiler /out/ /

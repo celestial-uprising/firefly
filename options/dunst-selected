@@ -1,0 +1,6 @@
+docs disabled
+wayland enabled
+x11 disabled
+dunstify enabled
+systemd enabled
+completions true
