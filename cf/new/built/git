@@ -19,6 +19,7 @@ RUN dnf install -y \
   pcre2-devel \
   libquadmath \
   ncurses \
+  libcurl-devel \
   && dnf clean all
 
 COPY aocc-v6/aocc* /tmp/

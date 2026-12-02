@@ -61,7 +61,7 @@ FROM builder AS compiler
 
 ARG REPO_URL=https://github.com/jakestanger/ironbar.git
 ARG REPO_REF=master
-ARG IRONBAR_FEATURES="ipc,cli,config+yaml,battery,bluetooth,clipboard,clock,custom,focused,inhibit,label,launcher,network_manager,notifications,sys_info,script,tray,volume,workspaces+niri"
+ARG IRONBAR_FEATURES="ipc,cli,config+yaml,battery,bluetooth,clipboard,clock,custom,focused,inhibit,label,launcher,network_manager,brightness,volume,notifications,sys_info,script,tray,volume,workspaces+niri"
 
 WORKDIR /build/ironbar
 RUN git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" . && \

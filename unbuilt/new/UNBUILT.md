@@ -18,8 +18,6 @@ swaylock
 grim
 bash
 playerctl
-voxtype
-pods
 #~~~~~~~~~~~~~~~~~>
 ### Core Phase C
 --> nvidia-580-cuda-13.0
@@ -50,7 +48,7 @@ clapper
 nautilus
 loupe
 remmina
-###~~~~~~~~~~~~~~~~~>
+#~~~~~~~~~~~~~~~~~>
 ### Core Phase F
 --> charismatic-whisper
 #~~~~~~~~~~~~~~~~~>
@@ -95,97 +93,95 @@ btrfs-progs
 --> nvidia-open-kernel-modules
 #~~~~~~~~~~~~~~~~~>
 ## Phase 10
+sccache
+flatpak
+uv
+asak
+tokui
 #~~~~~~~~~~~~~~~~~>
 ### Core Phase K
 --> devious-zen
 #~~~~~~~~~~~~~~~~~>
 ## Phase 11
+xan
+xleak
+layerx
+ov
+ripgrep
 #~~~~~~~~~~~~~~~~~>
 ### Core Phase L
 --> devious-llama
 #~~~~~~~~~~~~~~~~~>
 ## Phase 12
-nvtop
-xan
-xleak
-layerx
-ov
-papr-tui
-ripgrep
-asak
+pokete
+serie
+upmd
+viddy
+iptraf-ng
 #~~~~~~~~~~~~~~~~~>
 ### Core Phase M
 --> devious-whisper
 #~~~~~~~~~~~~~~~~~>
 ## Phase 13
+broguece
+k9s
+wrkflw
+pdfgrep
+lazydocker
 #~~~~~~~~~~~~~~~~~>
 ### Core Phase N
 --> dolphin
 #~~~~~~~~~~~~~~~~~>
 ## Phase 14
-
-
-
+go-life
+mise
+oatmeal
+pipespy
+preflight
 #~~~~~~~~~~~~~~~~~>
 ### Core Phase O
 --> mupen
 #~~~~~~~~~~~~~~~~~>
 ## Phase 15
+daggerdeep
+rmpc
+rustel
+sipnab
+ralph-tui
 #~~~~~~~~~~~~~~~~~>
 ### Core Phase P
 --> gopher
 #~~~~~~~~~~~~~~~~~>
 ## Phase 16
-
-
-sccache
-flatpak
-uv
-
-tokui
-serie
-upmd
-viddy
-iptraf-ng
-k9s
-ghdash
-wrkflw
-pdfgrep
-
-gnat
-lazydocker
-gocker
-gonzo
-kuroko
-backlog-md
-mise
-tmux-workbench
-
-atlas
-awk-raycaster
-broguece
-daggerdeep
-doom-ascii
-go-life
-go-solar-system
-pixtuoid
-pokete
-steam-tui
 terminal-space-program
-
-
-oatmeal
-pipespy
-preflight
-ralph-tui
 rat-commander
-ripwire
-rmpc
-rustel
-sipnab
+gocker
+ghdash
+gnat
+#~~~~~~~~~~~~~~~~~>
+### Core Phase Q
+--> atlas
+#~~~~~~~~~~~~~~~~~>
+## Phase 17
+doom-ascii
 tennis
 termide
-
 trurl
 ytunnel
+#~~~~~~~~~~~~~~~~~>
+### Core Phase R
+--> steam-tui
+#~~~~~~~~~~~~~~~~~>
+## Phase 18
+tmux
+tmux-workbench
+gonzo
+backlog-md
+ripwire
+#~~~~~~~~~~~~~~~~~>
+#~~~~~~~~~~~~~~~~~>
+awk-raycaster
+go-solar-system
+pixtuoid
+#~~~~~~~~~~~~~~~~~>
 #~~~~~~~~~~~~~~~~~>

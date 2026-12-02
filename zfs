@@ -1,0 +1,88 @@
+# syntax=docker/dockerfile:1.7
+# Project Firefly: OpenZFS Userspace Tools (Zen3+ / AOCC 6.0 + LTO)
+# Fedora 44 Builder
+FROM fedora:44 AS builder
+
+ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
+ENV PATH="${AOCC_DIR}/bin:${PATH}" \
+    LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}" \
+    LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}" \
+    C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}" \
+    CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}" \
+    CC="aoc" \
+    CXX="aoc++" \
+    AR="llvm-ar" \
+    RANLIB="llvm-ranlib" \
+    NM="llvm-nm" \
+    STRIP="llvm-strip"
+
+COPY aocc-v6/aocc* /tmp/
+
+RUN <<'EORUN'
+set -euo pipefail
+dnf install -y \
+    --setopt=install_weak_deps=False \
+    --setopt=tsflags=nodocs \
+    --setopt=keepcache=False \
+    git \
+    ca-certificates \
+    gcc \
+    gcc-c++ \
+    libstdc++-devel \
+    make \
+    autoconf \
+    automake \
+    libtool \
+    perl \
+    python3 \
+    openssl-devel \
+    zlib-devel \
+    libblkid-devel \
+    libuuid-devel \
+    libtirpc-devel \
+    libudev-devel \
+    libaio-devel \
+    elfutils-libelf-devel \
+    which \
+    pkgconf-pkg-config \
+    libquadmath \
+    file
+dnf clean all
+rm -rf /var/cache/dnf /var/cache/libdnf5
+cat /tmp/aocc* > /tmp/aocc.rpm
+rpm -ivh --nodigest --nosignature /tmp/aocc.rpm
+rm -f /tmp/aocc*
+EORUN
+
+FROM builder AS compiler
+
+RUN mkdir -p /out/usr/bin
+
+WORKDIR /build/zfs
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 https://github.com/openzfs/zfs.git .
+sh autogen.sh
+CFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -fno-unwind-tables -fno-asynchronous-unwind-tables" \
+CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -fno-unwind-tables -fno-asynchronous-unwind-tables" \
+LDFLAGS="-fuse-ld=lld -flto=full -O3 -Wl,--no-fatal-warnings" \
+./configure \
+  --prefix=/usr \
+  --sbindir=/usr/bin \
+  --libdir=/usr/lib64 \
+  --with-config=user
+make -j16
+DESTDIR=/out make install
+if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then
+  cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin
+fi
+while IFS= read -r -d '' f; do
+  if file -b "$f" | grep -qE 'ELF (32|64)-bit (LSB|MSB) (executable|shared object)'; then
+    llvm-strip --strip-unneeded "$f"
+  fi
+done < <(find /out/usr/bin /out/usr/lib* -type f -print0 2>/dev/null || true)
+test -x /out/usr/bin/zfs
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

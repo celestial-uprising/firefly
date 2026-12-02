@@ -1,0 +1,52 @@
+# Project Firefly: git
+FROM ghcr.io/celestial-uprising/builder AS builder
+
+ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
+ENV PATH="${AOCC_DIR}/bin:${PATH}"
+ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"
+ENV LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}"
+ENV C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}"
+ENV CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
+
+ENV RUSTUP_HOME="/usr/local/rustup"
+ENV CARGO_HOME="/usr/local/cargo"
+ENV PATH="/usr/local/cargo/bin:${PATH}"
+
+ENV CARGO_BUILD_TARGET="x86_64-unknown-linux-gnu" \
+    CARGO_BUILD_JOBS="16" \
+    CARGO_INSTALL_ROOT="/out/usr" \
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="aoc" \
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C target-cpu=znver3 -C link-arg=-fuse-ld=lld -Z threads=16" \
+    CARGO_UNSTABLE_BUILD_STD="std,panic_abort" \
+    CARGO_UNSTABLE_PROFILE_RUSTFLAGS="true" \
+    CARGO_PROFILE_RELEASE_OPT_LEVEL="3" \
+    CARGO_PROFILE_RELEASE_LTO="fat" \
+    CARGO_PROFILE_RELEASE_CODEGEN_UNITS="1" \
+    CARGO_PROFILE_RELEASE_PANIC="abort" \
+    CARGO_PROFILE_RELEASE_STRIP="symbols" \
+    CC="aoc" \
+    CXX="aoc++" \
+    AR="llvm-ar" \
+    RANLIB="llvm-ranlib" \
+    CFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt" \
+    CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt" \
+    LDFLAGS="-fuse-ld=lld -O3"
+
+FROM builder AS compiler
+WORKDIR /build
+RUN git clone --depth 1 https://git.kernel.org/pub/scm/git/git.git /build/git && \
+    cd /build/git && \
+    make -j16 prefix=/usr gitexecdir=/usr/libexec/git-core NO_TCLTK=YesPlease USE_LIBCURL=YesPlease \
+      CC="aoc" AR="llvm-ar" RANLIB="llvm-ranlib" \
+      CFLAGS="${CFLAGS}" LDFLAGS="${LDFLAGS}" && \
+    test -e /build/git/git-remote-https && \
+    make -j16 prefix=/usr gitexecdir=/usr/libexec/git-core NO_TCLTK=YesPlease USE_LIBCURL=YesPlease DESTDIR=/out \
+      CC="aoc" AR="llvm-ar" RANLIB="llvm-ranlib" \
+      CFLAGS="${CFLAGS}" LDFLAGS="${LDFLAGS}" install && \
+    if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
+      mkdir -p /out/usr/bin && cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin; \
+    fi && \
+    llvm-strip --strip-unneeded /out/usr/bin/git* /out/usr/libexec/git-core/git-* 2>/dev/null || true
+
+FROM scratch AS export
+COPY --from=compiler /out/ /
