@@ -27,7 +27,6 @@ RUN dnf update -y && \
   cairo-devel \
   cairo-gobject-devel \
   capstone-devel \
-  cargo \
   check-devel \
   clang \
   clang-devel \
@@ -74,7 +73,6 @@ RUN dnf update -y && \
   gnutls-devel \
   go-md2man \
   gobject-introspection-devel \
-  golang \
   gperf \
   gpgme-devel \
   graphene-devel \
@@ -161,6 +159,7 @@ RUN dnf update -y && \
   libzip-devel \
   libzstd-devel \
   lld \
+  lld-devel \
   llvm \
   llvm-devel \
   localsearch \
@@ -175,6 +174,7 @@ RUN dnf update -y && \
   mesa-vulkan-drivers \
   meson \
   mm-common \
+  mold \
   nasm \
   ncurses \
   ncurses-devel \
@@ -187,6 +187,7 @@ RUN dnf update -y && \
   ostree-devel \
   pam-devel \
   pango-devel \
+  patchelf \
   pcre2-devel \
   perl \
   perl-Digest-SHA \
@@ -220,7 +221,6 @@ RUN dnf update -y && \
   qt6-qttools-devel \
   readline-devel \
   rsync \
-  rust \
   sassc \
   sbc-devel \
   scdoc \
@@ -263,12 +263,56 @@ RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
     rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
     rm -f /tmp/aocc*
 
+ENV GOAMD64="v3"
+ENV CFLAGS="-O3 -march=znver3 -mtune=znver3"
+ENV CXXFLAGS="-O3 -march=znver3 -mtune=znver3"
+ENV RUSTFLAGS="-C target-cpu=znver3"
+ENV ZIG_TARGET_CPU="znver3"
+
+# Bleeding-edge Go from source (bootstrapped via Fedora golang, then removed)
+RUN <<'EORUN'
+set -euo pipefail
+dnf install -y --setopt=install_weak_deps=False --setopt=tsflags=nodocs golang
+export GOROOT_BOOTSTRAP="$(go env GOROOT)"
+git clone --depth 1 https://go.googlesource.com/go /tmp/go-src
+cd /tmp/go-src/src
+./make.bash
+rm -rf /usr/local/go
+mv /tmp/go-src /usr/local/go
+dnf remove -y golang
+dnf clean all
+rm -rf /var/cache/dnf /var/cache/libdnf5
+/usr/local/go/bin/go version
+EORUN
+
+# Bleeding-edge Zig from source with -O3 + znver3 against Fedora 44's LLVM 22 toolchain
+RUN <<'EORUN'
+set -euo pipefail
+LLVM_VER="$(llvm-config --version | cut -d. -f1)"
+echo "Building Zig against LLVM ${LLVM_VER}"
+git clone --depth 1 https://github.com/ziglang/zig.git /tmp/zig-src
+cmake -S /tmp/zig-src -B /tmp/zig-build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX=/usr/local/zig \
+  -DCMAKE_C_FLAGS="${CFLAGS}" \
+  -DCMAKE_CXX_FLAGS="${CXXFLAGS}" \
+  -DZIG_TARGET_MCPU="${ZIG_TARGET_CPU}" \
+  -DZIG_SHARED_LLVM=ON
+cmake --build /tmp/zig-build -j16
+cmake --install /tmp/zig-build
+rm -rf /tmp/zig-src /tmp/zig-build
+/usr/local/zig/bin/zig version
+EORUN
+
 ENV BUN_INSTALL="/root/.bun"
 RUN curl -fsSL "https://bun.sh/install" | bash
 
 ENV RUSTUP_HOME="/usr/local/rustup"
 ENV CARGO_HOME="/usr/local/cargo"
-ENV PATH="/usr/local/cargo/bin:${PATH}"
+ENV GOROOT="/usr/local/go"
+ENV GOPATH="/root/go"
+ENV ZIG_DIR="/usr/local/zig"
+ENV PATH="${GOROOT}/bin:${GOPATH}/bin:${ZIG_DIR}:${CARGO_HOME}/bin:${BUN_INSTALL}/bin:${PATH}"
 
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
     sh -s -- -y --default-toolchain nightly --profile minimal && \
