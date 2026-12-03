@@ -1,7 +1,6 @@
 # syntax=docker/dockerfile:1.7
-# Project Firefly: OpenZFS Userspace Tools (Zen3+ / AOCC 6.0 + LTO)
-# Fedora 44 Builder
-FROM fedora:44 AS builder
+# Project Firefly: ZFS Userspace Tools
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}" \
@@ -16,42 +15,14 @@ ENV PATH="${AOCC_DIR}/bin:${PATH}" \
     NM="llvm-nm" \
     STRIP="llvm-strip"
 
-COPY aocc-v6/aocc* /tmp/
-
 RUN <<'EORUN'
 set -euo pipefail
 dnf install -y \
     --setopt=install_weak_deps=False \
     --setopt=tsflags=nodocs \
     --setopt=keepcache=False \
-    git \
-    ca-certificates \
-    gcc \
-    gcc-c++ \
-    libstdc++-devel \
-    make \
-    autoconf \
-    automake \
-    libtool \
-    perl \
-    python3 \
-    openssl-devel \
-    zlib-devel \
-    libblkid-devel \
-    libuuid-devel \
-    libtirpc-devel \
-    libudev-devel \
-    libaio-devel \
-    elfutils-libelf-devel \
-    which \
-    pkgconf-pkg-config \
-    libquadmath \
-    file
+    elfutils-libelf-devel 
 dnf clean all
-rm -rf /var/cache/dnf /var/cache/libdnf5
-cat /tmp/aocc* > /tmp/aocc.rpm
-rpm -ivh --nodigest --nosignature /tmp/aocc.rpm
-rm -f /tmp/aocc*
 EORUN
 
 FROM builder AS compiler

@@ -2,26 +2,6 @@
 
 FROM fedora:44 AS builder
 
-ARG PIPEWIRE_REF=master
-ARG AOCC_BIN_DIR=/opt/aocc/bin
-ARG AMDLIBM_LIB_DIR=/opt/amdlibm/lib
-ARG AMDLIBM_INC_DIR=/opt/amdlibm/include
-ARG CUSTOM_PREFIX=/opt/custom
-
-ENV PATH="${AOCC_BIN_DIR}:${CUSTOM_PREFIX}/bin:${PATH}" \
-    PKG_CONFIG_PATH="${CUSTOM_PREFIX}/lib64/pkgconfig:${CUSTOM_PREFIX}/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig" \
-    CC="aoc" \
-    CXX="aoc++" \
-    LD="ld.lld" \
-    AR="llvm-ar" \
-    NM="llvm-nm" \
-    RANLIB="llvm-ranlib" \
-    STRIP="llvm-strip" \
-    CPPFLAGS="-I${AMDLIBM_INC_DIR} -I${CUSTOM_PREFIX}/include" \
-    CFLAGS="-march=znver3 -O3 -flto=full -fPIC -ffast-math -fveclib=AMDLIBM -I${AMDLIBM_INC_DIR} -I${CUSTOM_PREFIX}/include" \
-    CXXFLAGS="-march=znver3 -O3 -flto=full -fPIC -ffast-math -fveclib=AMDLIBM -I${AMDLIBM_INC_DIR} -I${CUSTOM_PREFIX}/include" \
-    LDFLAGS="-fuse-ld=lld -Wl,-O3 -Wl,--lto=full -Wl,-zopt -L${AMDLIBM_LIB_DIR} -L${CUSTOM_PREFIX}/lib64 -Wl,-rpath-link,${AMDLIBM_LIB_DIR}:${CUSTOM_PREFIX}/lib64"
-
 RUN dnf -y install \
         --setopt=install_weak_deps=False \
         --setopt=tsflags=nodocs \
@@ -47,19 +27,47 @@ RUN dnf -y install \
         libudev-devel \
         libusb1-devel \
         libva-devel \
+        libquadmath-static \
+        libquadmath \
+        libquadmath-devel \
         ncurses-devel \
         opus-devel \
         pipewire-devel \
         pulseaudio-libs-devel \
         readline-devel \
-        roc-devel \
+        roc-toolkit-devel \
         SDL2-devel \
         selinux-policy-devel \
         spandsp-devel \
         systemd-devel \
-        webrtc-audio-processing-1-devel \
+        webrtc-audio-processing-devel \
     && dnf clean all \
     && rm -rf /var/cache/dnf /var/cache/libdnf5
+
+COPY aocc-v6/aocc* /tmp/
+RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
+    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
+    rm -f /tmp/aocc*
+
+ARG PIPEWIRE_REF=master
+ARG AOCC_BIN_DIR=/opt/aocc/bin
+ARG AMDLIBM_LIB_DIR=/opt/amdlibm/lib
+ARG AMDLIBM_INC_DIR=/opt/amdlibm/include
+ARG CUSTOM_PREFIX=/opt/custom
+
+ENV PATH="${AOCC_BIN_DIR}:${CUSTOM_PREFIX}/bin:${PATH}" \
+    PKG_CONFIG_PATH="${CUSTOM_PREFIX}/lib64/pkgconfig:${CUSTOM_PREFIX}/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig" \
+    CC="aoc" \
+    CXX="aoc++" \
+    LD="ld.lld" \
+    AR="llvm-ar" \
+    NM="llvm-nm" \
+    RANLIB="llvm-ranlib" \
+    STRIP="llvm-strip" \
+    CPPFLAGS="-I${AMDLIBM_INC_DIR} -I${CUSTOM_PREFIX}/include" \
+    CFLAGS="-march=znver3 -O3 -flto=full -fPIC -ffast-math -fveclib=AMDLIBM -I${AMDLIBM_INC_DIR} -I${CUSTOM_PREFIX}/include" \
+    CXXFLAGS="-march=znver3 -O3 -flto=full -fPIC -ffast-math -fveclib=AMDLIBM -I${AMDLIBM_INC_DIR} -I${CUSTOM_PREFIX}/include" \
+    LDFLAGS="-fuse-ld=lld -Wl,-O3 -Wl,--lto=full -Wl,-zopt -L${AMDLIBM_LIB_DIR} -L${CUSTOM_PREFIX}/lib64 -Wl,-rpath-link,${AMDLIBM_LIB_DIR}:${CUSTOM_PREFIX}/lib64"
 
 WORKDIR /src
 

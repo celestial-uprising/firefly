@@ -1,0 +1,119 @@
+# syntax=docker/dockerfile:1.7
+
+FROM fedora:44 AS builder
+
+ARG REDIWM_REF=master
+ARG ZIG_VERSION=0.17.0
+ARG ZIG_SHA256=""
+ARG ZIG_URL="https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz"
+ARG CUSTOM_PREFIX=/opt/custom
+ARG WLROOTS_PREFIX=/opt/wlroots-0.20.2
+ARG ZIG_OPTIMIZE=ReleaseFast
+ARG INSTALL_DM=yes
+
+ENV PATH="/opt/zig:${CUSTOM_PREFIX}/bin:${PATH}" \
+    PKG_CONFIG_PATH="${WLROOTS_PREFIX}/lib/pkgconfig:${CUSTOM_PREFIX}/lib64/pkgconfig:${CUSTOM_PREFIX}/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig" \
+    CC="clang" \
+    CXX="clang++" \
+    LD="ld.lld" \
+    AR="llvm-ar" \
+    NM="llvm-nm" \
+    RANLIB="llvm-ranlib" \
+    STRIP="llvm-strip" \
+    CPPFLAGS="-I${CUSTOM_PREFIX}/include" \
+    CFLAGS="-march=bdver4 -mno-rdrnd -mno-rdseed -mprefer-vector-width=128 -O3 -flto=thin -fPIC -I${CUSTOM_PREFIX}/include" \
+    CXXFLAGS="-march=bdver4 -mno-rdrnd -mno-rdseed -mprefer-vector-width=128 -O3 -flto=thin -fPIC -I${CUSTOM_PREFIX}/include" \
+    LDFLAGS="-fuse-ld=lld -Wl,-O3 -Wl,--lto=thin -L${CUSTOM_PREFIX}/lib64 -Wl,-rpath-link,${CUSTOM_PREFIX}/lib64"
+
+RUN <<'EORUN'
+set -euo pipefail
+dnf -y install \
+    --setopt=install_weak_deps=False \
+    --setopt=tsflags=nodocs \
+    --setopt=keepcache=False \
+    ca-certificates \
+    clang \
+    curl \
+    file \
+    patch \
+    git \
+    lld \
+    llvm \
+    meson \
+    ninja-build \
+    patchelf \
+    pkgconf-pkg-config \
+    tar \
+    xz \
+    cairo-devel \
+    fontconfig-devel \
+    freetype-devel \
+    harfbuzz-devel \
+    libarchive-devel \
+    libdrm-devel \
+    libgbm-devel \
+    libinput-devel \
+    librsvg2-devel \
+    libudev-devel \
+    libwebp-devel \
+    libxkbcommon-devel \
+    mesa-libEGL-devel \
+    mesa-libGLES-devel \
+    pam-devel \
+    pixman-devel \
+    systemd-devel \
+    wayland-devel \
+    wayland-protocols-devel \
+    libxcb-devel \
+    xcb-util-devel \
+    xcb-util-image-devel \
+    xcb-util-renderutil-devel \
+    xcb-util-wm-devel
+dnf clean all
+rm -rf /var/cache/dnf /var/cache/libdnf5
+EORUN
+
+RUN <<'EORUN'
+set -euo pipefail
+mkdir -p /opt/zig "${CUSTOM_PREFIX}" "${WLROOTS_PREFIX}" /tmp/zig-dl
+curl -fsSL "${ZIG_URL}" -o /tmp/zig-dl/zig.tar.xz
+if [ -n "${ZIG_SHA256}" ]; then
+    echo "${ZIG_SHA256}  /tmp/zig-dl/zig.tar.xz" | sha256sum -c -
+fi
+tar -xJf /tmp/zig-dl/zig.tar.xz --strip-components=1 -C /opt/zig
+rm -rf /tmp/zig-dl
+EORUN
+
+WORKDIR /src/rediwm
+
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth=1 --branch "${REDIWM_REF}" https://github.com/oxydizer/rediwm.git /src/rediwm
+/src/rediwm/scripts/build-wlroots.sh "${WLROOTS_PREFIX}"
+/src/rediwm/scripts/with-wlroots.sh "${WLROOTS_PREFIX}" \
+    zig build \
+        -Doptimize="${ZIG_OPTIMIZE}" \
+        -Dllvm=true \
+        -Dinstall-prefix=/usr \
+        -Dwlroots-prefix="${WLROOTS_PREFIX}" \
+        -Dtransfers=true \
+        -Ddisplay-manager=true \
+        -Dlogin-session=true \
+        -Ddamage-audit=false \
+        -Dframe-trace=false \
+        --prefix /src/rediwm/zig-out/package
+mkdir -p /out
+DESTDIR=/out sh /src/rediwm/scripts/install-session-root.sh \
+    /src/rediwm \
+    /src/rediwm/zig-out/package \
+    "${INSTALL_DM}"
+while IFS= read -r -d '' f; do
+    if file -b "$f" | grep -qE 'ELF (32|64)-bit (LSB|MSB) (executable|shared object)'; then
+        llvm-strip --strip-unneeded "$f"
+    fi
+done < <(find /out -type f -print0)
+rm -rf /src/rediwm "${WLROOTS_PREFIX}" /opt/zig /tmp/* /var/tmp/*
+EORUN
+
+FROM scratch AS artifact
+COPY --from=builder /out/ /

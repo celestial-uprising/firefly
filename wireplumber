@@ -2,6 +2,30 @@
 
 FROM fedora:44 AS builder
 
+RUN dnf -y install \
+        --setopt=install_weak_deps=False \
+        --setopt=tsflags=nodocs \
+        --setopt=keepcache=False \
+        git \
+        meson \
+        ninja-build \
+        pkgconf-pkg-config \
+        lld \
+        llvm \
+        libquadmath-static \
+        libquadmath \
+        libquadmath-devel \
+        glib2-devel \
+        pipewire-devel \
+        systemd-devel \
+    && dnf clean all \
+    && rm -rf /var/cache/dnf /var/cache/libdnf5
+
+COPY aocc-v6/aocc* /tmp/
+RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
+    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
+    rm -f /tmp/aocc*
+
 ARG WIREPLUMBER_REF=master
 ARG AOCC_BIN_DIR=/opt/aocc/bin
 ARG AMDLIBM_LIB_DIR=/opt/amdlibm/lib
@@ -21,22 +45,6 @@ ENV PATH="${AOCC_BIN_DIR}:${CUSTOM_PREFIX}/bin:${PATH}" \
     CFLAGS="-march=znver3 -O3 -flto=full -fPIC -ffast-math -fveclib=AMDLIBM -I${AMDLIBM_INC_DIR} -I${CUSTOM_PREFIX}/include" \
     CXXFLAGS="-march=znver3 -O3 -flto=full -fPIC -ffast-math -fveclib=AMDLIBM -I${AMDLIBM_INC_DIR} -I${CUSTOM_PREFIX}/include" \
     LDFLAGS="-fuse-ld=lld -Wl,-O3 -Wl,--lto=full -Wl,-zopt -L${AMDLIBM_LIB_DIR} -L${CUSTOM_PREFIX}/lib64 -Wl,-rpath-link,${AMDLIBM_LIB_DIR}:${CUSTOM_PREFIX}/lib64"
-
-RUN dnf -y install \
-        --setopt=install_weak_deps=False \
-        --setopt=tsflags=nodocs \
-        --setopt=keepcache=False \
-        git \
-        meson \
-        ninja-build \
-        pkgconf-pkg-config \
-        lld \
-        llvm \
-        glib2-devel \
-        pipewire-devel \
-        systemd-devel \
-    && dnf clean all \
-    && rm -rf /var/cache/dnf /var/cache/libdnf5
 
 WORKDIR /src
 
