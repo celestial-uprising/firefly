@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1.7
+FROM ghcr.io/celestial-uprising/builder AS compiler
+
+ENV CC="aoc" \
+    CXX="aoc++" \
+    AR="llvm-ar" \
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="aoc" \
+    RUSTFLAGS="-C target-cpu=znver3 -C link-arg=-fuse-ld=lld"
+
+RUN mkdir -p /out
+
+RUN <<'EORUN'
+set -euo pipefail
+dnf install -y \
+  --setopt=install_weak_deps=False \
+  --setopt=tsflags=nodocs \
+  --setopt=keepcache=False \
+  cargo rust clang lld meson ninja-build pkgconf-pkg-config \
+  gtk4-devel libadwaita-devel glycin-devel lcals-devel lcms2-devel glib2-devel
+dnf clean all
+rm -rf /var/cache/dnf /var/cache/libdnf5
+EORUN
+
+WORKDIR /build/loupe
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 https://gitlab.gnome.org/GNOME/loupe.git .
+CC="${CC}" CXX="${CXX}" AR="${AR}" CC_LD="lld" \
+LDFLAGS="-fuse-ld=lld -O3" \
+meson setup build \
+  --prefix=/usr \
+  --buildtype=release
+meson compile -C build -j16
+DESTDIR=/out meson install -C build
+test -x /out/usr/bin/loupe
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

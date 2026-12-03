@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1.7
+FROM ghcr.io/celestial-uprising/builder AS compiler
+
+ENV CC="aoc" \
+    CXX="aoc++" \
+    AR="llvm-ar" \
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="aoc" \
+    RUSTFLAGS="-C target-cpu=znver3 -C link-arg=-fuse-ld=lld"
+
+RUN mkdir -p /out/usr/bin
+
+RUN <<'EORUN'
+set -euo pipefail
+dnf install -y \
+  --setopt=install_weak_deps=False \
+  --setopt=tsflags=nodocs \
+  --setopt=keepcache=False \
+  cargo rust clang lld pkgconf-pkg-config openssl-devel
+dnf clean all
+rm -rf /var/cache/dnf /var/cache/libdnf5
+EORUN
+
+WORKDIR /build/terminal-browser
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 https://github.com/zenbu-labs/terminal-browser.git .
+cargo build --release --locked
+find target/release -maxdepth 1 -type f -executable ! -name '*.*' -exec install -Dm755 {} /out/usr/bin/ \;
+test -n "$(ls -A /out/usr/bin)"
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

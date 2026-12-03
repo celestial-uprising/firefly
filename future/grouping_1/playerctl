@@ -1,0 +1,52 @@
+# syntax=docker/dockerfile:1.7
+FROM ghcr.io/celestial-uprising/builder AS compiler
+
+ENV CC="aoc" \
+    CXX="aoc++" \
+    LD="ld.lld" \
+    AR="llvm-ar" \
+    RANLIB="llvm-ranlib" \
+    NM="llvm-nm" \
+    STRIP="llvm-strip" \
+    OPTFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays" \
+    LINKFLAGS="-fuse-ld=lld -flto=full -O3"
+
+RUN mkdir -p /out
+
+RUN <<'EORUN'
+set -euo pipefail
+dnf install -y \
+  --setopt=install_weak_deps=False \
+  --setopt=tsflags=nodocs \
+  --setopt=keepcache=False \
+  meson ninja-build pkgconf-pkg-config \
+  glib2-devel gio-2.0-devel gobject-introspection-devel
+dnf clean all
+rm -rf /var/cache/dnf /var/cache/libdnf5
+EORUN
+
+WORKDIR /build/playerctl
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 https://github.com/altdesktop/playerctl.git .
+CC="${CC}" \
+CXX="${CXX}" \
+AR="${AR}" \
+CC_LD="lld" \
+CFLAGS="${OPTFLAGS}" \
+CXXFLAGS="${OPTFLAGS}" \
+LDFLAGS="${LINKFLAGS}" \
+meson setup build \
+  --prefix=/usr \
+  --buildtype=release \
+  --default-library=static \
+  --prefer-static \
+  -Dmanpages=false \
+  -Dintrospection=false
+meson compile -C build -j16
+DESTDIR=/out meson install -C build
+test -x /out/usr/bin/playerctl
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

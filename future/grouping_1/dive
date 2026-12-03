@@ -1,0 +1,31 @@
+# syntax=docker/dockerfile:1.7
+FROM ghcr.io/celestial-uprising/builder AS compiler
+
+ENV GOOS="linux" \
+    GOARCH="amd64" \
+    GOAMD64="v3" \
+    CGO_ENABLED="0"
+
+RUN mkdir -p /out/usr/bin
+
+RUN <<'EORUN'
+set -euo pipefail
+dnf install -y \
+  --setopt=install_weak_deps=False \
+  --setopt=tsflags=nodocs \
+  --setopt=keepcache=False \
+  golang git
+dnf clean all
+rm -rf /var/cache/dnf /var/cache/libdnf5
+EORUN
+
+WORKDIR /build/dive
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 https://github.com/wagoodman/dive.git .
+go build -trimpath -ldflags="-s -w" -o /out/usr/bin/dive .
+test -x /out/usr/bin/dive
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

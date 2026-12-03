@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1.7
+FROM ghcr.io/celestial-uprising/builder AS compiler
+
+ENV CC="aoc" \
+    CXX="aoc++" \
+    AR="llvm-ar" \
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="aoc" \
+    RUSTFLAGS="-C target-cpu=znver3 -C link-arg=-fuse-ld=lld"
+
+RUN mkdir -p /out/usr/bin
+
+RUN <<'EORUN'
+set -euo pipefail
+dnf install -y \
+  --setopt=install_weak_deps=False \
+  --setopt=tsflags=nodocs \
+  --setopt=keepcache=False \
+  cargo rust clang lld
+dnf clean all
+rm -rf /var/cache/dnf /var/cache/libdnf5
+EORUN
+
+WORKDIR /build/zoxide
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 https://github.com/ajeetdsouza/zoxide.git .
+cargo build --release --locked
+install -Dm755 target/release/zoxide /out/usr/bin/zoxide
+test -x /out/usr/bin/zoxide
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /
