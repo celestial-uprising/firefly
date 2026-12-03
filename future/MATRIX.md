@@ -1,9 +1,6 @@
 #~~~~~~~~~~~~~~~~~>
 # Importance Priority
 #~~~~~~~~~~~~~~~~~>
-### Core Phase A
---> kernel-zfs
-#~~~~~~~~~~~~~~~~~>
 ## Phase 1
 pynvim-python
 wtype

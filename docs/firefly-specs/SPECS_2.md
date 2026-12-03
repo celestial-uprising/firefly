@@ -1,7 +1,7 @@
 # Project Firefly — Build & Linking Policy Specification (SPECS_2.md)
 
 Target Architecture: Fedora 44 (`fc44.x86_64`), AMD Zen 3 (`znver3`)
-Toolchain: AOCC 6.0 (`aoc` / `aoc++`), `ld.lld`, `AMDLIBM` (`-fveclib=AMDLIBM`, `-l:libamdlibm.a`), `-flto=full`, `-zopt`
+Toolchain: AOCC 6.0 (`aoc` / `aoc++`), `ld.lld`, `-flto=full`, `-zopt`
 
 ---
 

@@ -19,12 +19,9 @@ GPU Targets: NVIDIA Pascal (60-real / sm_60) and Ampere (86-real / sm_86)
 - -floop-transform: Enables AOCC loop restructuring passes (fusion, interchange, tiling, unrolling).
 - -faggressive-loop-transform: Applies deeper loop transformations for compute-heavy workloads.
 - -fremap-arrays: Reorganizes array layouts/accesses to improve cache locality and TLB behavior.
-- -fstruct-layout=7: Enables AOCC structure layout optimization/reordering/splitting.
-- -fveclib=AMDLIBM: Routes vectorized math calls to AMD's tuned AMDLIBM library.
 - -fuse-ld=lld: Selects LLVM's ld.lld linker.
-- -l:libamdlibm.a: Links the static AMDLIBM archive during final linking.
 
-Layer discipline: Keep -flto=full, -fveclib=AMDLIBM, -l:libamdlibm.a, and aggressive AOCC loop/struct flags scoped to userspace builds where validated—never leak them into Linux kernel KCFLAGS or KBUILD_LDFLAGS.
+Layer discipline: Keep -flto=full and aggressive AOCC loop/struct flags scoped to userspace builds where validated—never leak them into Linux kernel KCFLAGS or KBUILD_LDFLAGS.
 
 ---
 
@@ -40,9 +37,9 @@ export RANLIB="llvm-ranlib"
 export NM="llvm-nm"
 export STRIP="llvm-strip"
 
-export CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM"
+export CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays"
 export CXXFLAGS="${CFLAGS}"
-export LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
+export LDFLAGS="-fuse-ld=lld -flto=full -O3"
 
 Build non-GCC third-party libraries statically (`.a` archives) and bind them via `-Wl,-Bstatic -l:<lib>.a -Wl,-Bdynamic` (and Meson `--default-library=static` / `--prefer-static` or CMake `-DBUILD_SHARED_LIBS=OFF`), keeping dynamic linking strictly for the GCC/glibc runtime and explicitly approved bootc OS shared libraries. For compatibility-sensitive C/C++ targets (such as strict POSIX utilities or OpenZFS userland), use the safer profile (-fno-unwind-tables -fno-asynchronous-unwind-tables as needed and omit risky transforms if a target requires them).
 
@@ -61,7 +58,7 @@ export CC="aoc"
 export CXX="aoc++"
 export AR="llvm-ar"
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="aoc"
-export RUSTFLAGS="-C target-cpu=znver3 -C link-arg=-fuse-ld=lld -C link-arg=-l:libamdlibm.a"
+export RUSTFLAGS="-C target-cpu=znver3 -C link-arg=-fuse-ld=lld"
 
 cargo build --release --locked
 
@@ -75,8 +72,8 @@ cmake -B build -G Ninja \
   -DCMAKE_CXX_COMPILER=aoc++ \
   -DCMAKE_CUDA_ARCHITECTURES="60-real;86-real" \
   -DCMAKE_CUDA_FLAGS="-O3 --use_fast_math" \
-  -DCMAKE_CXX_FLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fveclib=AMDLIBM" \
-  -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld -O3 -static-libstdc++ -static-libgcc -l:libamdlibm.a" \
+  -DCMAKE_CXX_FLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt" \
+  -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld -O3" \
   -DGGML_CUDA=ON \
   -DGGML_CUDA_F16=ON \
   -DGGML_CUDA_GRAPHS=ON
@@ -96,7 +93,7 @@ export CC="aoc"
 export CXX="aoc++"
 
 go build -trimpath \
-  -ldflags="-s -w -extldflags=-fuse-ld=lld -extldflags=-static-libstdc++ -extldflags=-static-libgcc -extldflags=-Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings" \
+  -ldflags="-s -w -extldflags=-fuse-ld=lld" \
   ./...
 
 ### Python Native Extensions, Bun/TypeScript & Lua / LuaJIT Modules
@@ -106,9 +103,9 @@ For standalone TypeScript/JS CLI tools built with Bun, compile single-file self-
 export CC="aoc"
 export CXX="aoc++"
 export LDSHARED="aoc++ -shared -fuse-ld=lld"
-export CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fveclib=AMDLIBM"
+export CFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt"
 export CXXFLAGS="${CFLAGS}"
-export LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -l:libamdlibm.a"
+export LDFLAGS="-fuse-ld=lld -flto=full -O3"
 
 ### Assembly (x86_64 / Zen 3)
 
