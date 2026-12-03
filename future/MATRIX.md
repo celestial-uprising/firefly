@@ -1,38 +1,14 @@
 #~~~~~~~~~~~~~~~~~>
 # Importance Priority
 #~~~~~~~~~~~~~~~~~>
-## Phase 1
-pynvim-python
-wtype
-sddm
-sddm-greeter-qt6
-swaylock
-#~~~~~~~~~~~~~~~~~>
-### Core Phase B
+### Core Phases B, C, & D
 --> nvidia-580
-#~~~~~~~~~~~~~~~~~>
-## Phase 2
-grim
-bash
-playerctl
-#~~~~~~~~~~~~~~~~~>
-### Core Phase C
 --> nvidia-580-cuda-13.0
-#~~~~~~~~~~~~~~~~~>
-## Phase 3
-wlsunset
-pasta
-wl-copy
-wl-paste
-wlr-randr
-#~~~~~~~~~~~~~~~~~>
-### Core Phase D
 --> charismatic-zen
 #~~~~~~~~~~~~~~~~~>
 ## Phase 4
 kitty
 weston
-xwayland-satellite
 wireplumber
 pipewire
 #~~~~~~~~~~~~~~~~~>
@@ -46,17 +22,8 @@ nautilus
 loupe
 remmina
 #~~~~~~~~~~~~~~~~~>
-### Core Phase F
+### Core Phases F & G
 --> charismatic-whisper
-#~~~~~~~~~~~~~~~~~>
-## Phase 6
-dive
-flyline
-glow
-ghcli
-zoxide
-#~~~~~~~~~~~~~~~~~>
-### Core Phase G
 --> kernel-smu
 #~~~~~~~~~~~~~~~~~>
 ## Phase 7
@@ -175,10 +142,7 @@ tmux-workbench
 gonzo
 backlog-md
 ripwire
-#~~~~~~~~~~~~~~~~~>
-#~~~~~~~~~~~~~~~~~>
 awk-raycaster
 go-solar-system
 pixtuoid
-#~~~~~~~~~~~~~~~~~>
 #~~~~~~~~~~~~~~~~~>
