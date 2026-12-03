@@ -18,30 +18,102 @@ ENV CC="aoc" \
     OPTFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays" \
     LINKFLAGS="-fuse-ld=lld -flto=full -O3"
 
-RUN mkdir -p /out
+RUN dnf install -y \
+      --setopt=tsflags=nodocs \
+      --setopt=keepcache=False \
+      --setopt=install_weak_deps=False \
+      simde-devel && \
+    dnf clean all && \
+    mkdir -p /out /usr/share/fonts/nerd-fonts
 
+# 1. Build and install slangc from shader-slang/slang
+WORKDIR /build/slang
 RUN <<'EORUN'
 set -euo pipefail
-dnf install -y \
-  --setopt=install_weak_deps=False \
-  --setopt=tsflags=nodocs \
-  --setopt=keepcache=False \
-  python3 python3-devel pkgconf-pkg-config \
-  wayland-devel wayland-protocols-devel libxkbcommon-devel \
-  harfbuzz-devel fontconfig-devel freetype-devel libpng-devel \
-  lcms2-devel dbus-devel mesa-libGL-devel
-dnf clean all
-rm -rf /var/cache/dnf /var/cache/libdnf5
+
+git clone --depth 1 --recursive https://github.com/shader-slang/slang.git .
+
+cmake -B build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX=/usr/local \
+  -DCMAKE_C_COMPILER="${CC}" \
+  -DCMAKE_CXX_COMPILER="${CXX}" \
+  -DCMAKE_LINKER="${LD}" \
+  -DCMAKE_AR="/usr/bin/${AR}" \
+  -DCMAKE_RANLIB="/usr/bin/${RANLIB}" \
+  -DCMAKE_NM="/usr/bin/${NM}" \
+  -DCMAKE_STRIP="/usr/bin/${STRIP}" \
+  -DCMAKE_C_FLAGS="${OPTFLAGS}" \
+  -DCMAKE_CXX_FLAGS="${OPTFLAGS}" \
+  -DCMAKE_EXE_LINKER_FLAGS="${LINKFLAGS}" \
+  -DCMAKE_SHARED_LINKER_FLAGS="${LINKFLAGS}" \
+  -DSLANG_ENABLE_SLANGC=ON \
+  -DSLANG_ENABLE_SLANG_GLSLANG=ON \
+  -DSLANG_ENABLE_EXAMPLES=OFF \
+  -DSLANG_ENABLE_TESTS=OFF \
+  -DSLANG_ENABLE_GFX=OFF \
+  -DSLANG_ENABLE_SLANG_RHI=OFF \
+  -DSLANG_ENABLE_SLANGD=OFF \
+  -DSLANG_ENABLE_SLANGI=OFF \
+  -DSLANG_ENABLE_SLANGRT=OFF \
+  -DSLANG_ENABLE_SLANG_PROXY=OFF \
+  -DSLANG_ENABLE_REPLAYER=OFF \
+  -DSLANG_ENABLE_RECORD_REPLAY=OFF \
+  -DSLANG_ENABLE_DXIL=OFF \
+  -DSLANG_ENABLE_CUDA=OFF \
+  -DSLANG_ENABLE_OPTIX=OFF \
+  -DSLANG_ENABLE_NVAPI=OFF \
+  -DSLANG_ENABLE_XLIB=OFF \
+  -DSLANG_ENABLE_AFTERMATH=OFF \
+  -DSLANG_ENABLE_DX_ON_VK=OFF \
+  -DSLANG_EXCLUDE_DAWN=ON \
+  -DSLANG_EXCLUDE_TINT=ON \
+  -DSLANG_ENABLE_MIMALLOC=OFF \
+  -DSLANG_ENABLE_SPIRV_TOOLS_MIMALLOC=OFF \
+  -DSLANG_ENABLE_ASAN=OFF \
+  -DSLANG_ENABLE_TSAN=OFF \
+  -DSLANG_ENABLE_COVERAGE=OFF \
+  -DSLANG_ENABLE_TIME_TRACE=OFF \
+  -DSLANG_ENABLE_VALIDATION_IR=OFF \
+  -DSLANG_ENABLE_VALIDATION_FOSSIL=OFF \
+  -DSLANG_ENABLE_IR_BREAK_ALLOC=OFF \
+  -DSLANG_STANDARD_MODULE_DEVELOP_BUILD=OFF \
+  -DSLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY=OFF \
+  -DSLANG_INSTALL_USER_SKILLS=OFF \
+  -DSLANG_SLANG_LLVM_FLAVOR=DISABLE
+
+cmake --build build -j16
+cmake --install build
+ldconfig
+
+command -v slangc
+slangc -h >/dev/null
+rm -rf /build/slang
 EORUN
 
+# 2. Download Nerd Fonts Symbols, then build and stage kitty into /out/usr
 WORKDIR /build/kitty
 RUN <<'EORUN'
 set -euo pipefail
+
+NERD_FONTS_URL="https://github.com/ryanoasis/nerd-fonts/releases/latest/download/NerdFontsSymbolsOnly.zip"
+curl -fL --retry 3 --retry-delay 2 -o /tmp/NerdFontsSymbolsOnly.zip "${NERD_FONTS_URL}"
+test -s /tmp/NerdFontsSymbolsOnly.zip
+unzip -tq /tmp/NerdFontsSymbolsOnly.zip
+unzip -q /tmp/NerdFontsSymbolsOnly.zip -d /usr/share/fonts/nerd-fonts
+rm -f /tmp/NerdFontsSymbolsOnly.zip
+test -f /usr/share/fonts/nerd-fonts/SymbolsNerdFontMono-Regular.ttf
+
 git clone --depth 1 https://github.com/kovidgoyal/kitty.git .
+mkdir -p fonts
+cp -f /usr/share/fonts/nerd-fonts/SymbolsNerdFontMono-Regular.ttf fonts/SymbolsNerdFontMono-Regular.ttf
+
 CC="${CC}" CXX="${CXX}" \
 CFLAGS="${OPTFLAGS}" CXXFLAGS="${OPTFLAGS}" LDFLAGS="${LINKFLAGS}" \
 python3 setup.py linux-package --ignore-compiler-warnings --prefix=/out/usr
+
 test -x /out/usr/bin/kitty
+test -d /out/usr/lib/kitty/shell-integration
 EORUN
 
 FROM scratch AS export
