@@ -13,19 +13,6 @@ ENV CC="aoc" \
 
 RUN mkdir -p /out
 
-RUN <<'EORUN'
-set -euo pipefail
-dnf install -y \
-  --setopt=install_weak_deps=False \
-  --setopt=tsflags=nodocs \
-  --setopt=keepcache=False \
-  cmake ninja-build pkgconf-pkg-config \
-  gtk3-devel glib2-devel cairo-devel pango-devel \
-  libssh-devel openssl-devel avahi-ui-gtk3-devel freerdp-devel
-dnf clean all
-rm -rf /var/cache/dnf /var/cache/libdnf5
-EORUN
-
 WORKDIR /build/remmina
 RUN <<'EORUN'
 set -euo pipefail

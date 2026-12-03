@@ -13,20 +13,6 @@ ENV CC="aoc" \
 
 RUN mkdir -p /out
 
-RUN <<'EORUN'
-set -euo pipefail
-dnf install -y \
-  --setopt=install_weak_deps=False \
-  --setopt=tsflags=nodocs \
-  --setopt=keepcache=False \
-  cmake ninja-build pkgconf-pkg-config \
-  qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools-devel \
-  pam-devel systemd-devel libxcb-devel \
-  python3-docutils
-dnf clean all
-rm -rf /var/cache/dnf /var/cache/libdnf5
-EORUN
-
 WORKDIR /build/sddm
 RUN <<'EORUN'
 set -euo pipefail

@@ -13,20 +13,6 @@ ENV CC="aoc" \
 
 RUN mkdir -p /out
 
-RUN <<'EORUN'
-set -euo pipefail
-dnf install -y \
-  --setopt=install_weak_deps=False \
-  --setopt=tsflags=nodocs \
-  --setopt=keepcache=False \
-  python3 python3-devel pkgconf-pkg-config \
-  wayland-devel wayland-protocols-devel libxkbcommon-devel \
-  harfbuzz-devel fontconfig-devel freetype-devel libpng-devel \
-  lcms2-devel dbus-devel mesa-libGL-devel
-dnf clean all
-rm -rf /var/cache/dnf /var/cache/libdnf5
-EORUN
-
 WORKDIR /build/kitty
 RUN <<'EORUN'
 set -euo pipefail

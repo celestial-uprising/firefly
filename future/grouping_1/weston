@@ -13,20 +13,6 @@ ENV CC="aoc" \
 
 RUN mkdir -p /out
 
-RUN <<'EORUN'
-set -euo pipefail
-dnf install -y \
-  --setopt=install_weak_deps=False \
-  --setopt=tsflags=nodocs \
-  --setopt=keepcache=False \
-  meson ninja-build pkgconf-pkg-config \
-  wayland-devel wayland-protocols-devel libdrm-devel mesa-libEGL-devel mesa-libGLES-devel \
-  libxkbcommon-devel pixman-devel cairo-devel pango-devel libinput-devel libudev-devel \
-  seatd-devel pam-devel
-dnf clean all
-rm -rf /var/cache/dnf /var/cache/libdnf5
-EORUN
-
 WORKDIR /build/weston
 RUN <<'EORUN'
 set -euo pipefail

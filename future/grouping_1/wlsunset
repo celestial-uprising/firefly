@@ -13,17 +13,6 @@ ENV CC="aoc" \
 
 RUN mkdir -p /out
 
-RUN <<'EORUN'
-set -euo pipefail
-dnf install -y \
-  --setopt=install_weak_deps=False \
-  --setopt=tsflags=nodocs \
-  --setopt=keepcache=False \
-  meson ninja-build pkgconf-pkg-config wayland-devel
-dnf clean all
-rm -rf /var/cache/dnf /var/cache/libdnf5
-EORUN
-
 WORKDIR /build/wlsunset
 RUN <<'EORUN'
 set -euo pipefail

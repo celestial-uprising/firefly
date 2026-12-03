@@ -8,17 +8,6 @@ ENV GOOS="linux" \
 
 RUN mkdir -p /out/usr/bin
 
-RUN <<'EORUN'
-set -euo pipefail
-dnf install -y \
-  --setopt=install_weak_deps=False \
-  --setopt=tsflags=nodocs \
-  --setopt=keepcache=False \
-  golang git
-dnf clean all
-rm -rf /var/cache/dnf /var/cache/libdnf5
-EORUN
-
 WORKDIR /build/glowm
 RUN <<'EORUN'
 set -euo pipefail
