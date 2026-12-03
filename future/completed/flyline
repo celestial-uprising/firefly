@@ -14,15 +14,14 @@ ENV CC="aoc" \
     CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="aoc" \
     RUSTFLAGS="-C target-cpu=znver3 -C link-arg=-fuse-ld=lld"
 
-RUN mkdir -p /out/usr/bin
+RUN mkdir -p /out/usr/lib/bash
 
 WORKDIR /build/flyline
 RUN <<'EORUN'
 set -euo pipefail
 git clone --depth 1 https://github.com/HalFrgrd/flyline.git .
-cargo build --release --locked
-find target/release -maxdepth 1 -type f -executable ! -name '*.*' -exec install -Dm755 {} /out/usr/bin/ \;
-test -n "$(ls -A /out/usr/bin)"
+cargo build --release
+cp -L target/release/libflyline.so /out/usr/lib/bash/libflyline.so
 EORUN
 
 FROM scratch AS export
