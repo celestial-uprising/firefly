@@ -1,6 +1,13 @@
 # syntax=docker/dockerfile:1.7
 FROM ghcr.io/celestial-uprising/builder AS compiler
 
+ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
+ENV PATH="${AOCC_DIR}/bin:${PATH}"
+ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"
+ENV LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}"
+ENV C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}"
+ENV CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
+
 ENV CC="aoc" \
     CXX="aoc++" \
     LD="ld.lld" \
@@ -12,6 +19,17 @@ ENV CC="aoc" \
     LINKFLAGS="-fuse-ld=lld -flto=full -O3"
 
 RUN mkdir -p /out
+
+RUN <<'EORUN'
+set -euo pipefail
+dnf install -y \
+  --setopt=install_weak_deps=False \
+  --setopt=tsflags=nodocs \
+  --setopt=keepcache=False \
+  make
+dnf clean all
+rm -rf /var/cache/dnf /var/cache/libdnf5
+EORUN
 
 WORKDIR /build/passt
 RUN <<'EORUN'
