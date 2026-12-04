@@ -1,5 +1,5 @@
 # Project Firefly: Build Container
-FROM fedora:44 AS builder
+FROM fedora:45 AS builder
 
 RUN dnf update -y && \
   dnf upgrade -y && \

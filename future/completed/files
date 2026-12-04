@@ -1,0 +1,56 @@
+# syntax=docker/dockerfile:1.7
+FROM ghcr.io/celestial-uprising/builder AS compiler
+
+ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
+ENV PATH="${AOCC_DIR}/bin:${PATH}"
+ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"
+ENV LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}"
+ENV C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}"
+ENV CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
+
+ENV CC="aoc" \
+    CXX="aoc++" \
+    LD="ld.lld" \
+    AR="llvm-ar" \
+    RANLIB="llvm-ranlib" \
+    NM="llvm-nm" \
+    STRIP="llvm-strip" \
+    OPTFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays" \
+    LINKFLAGS="-fuse-ld=lld -flto=full -O3" \
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="aoc" \
+    RUSTFLAGS="-C target-cpu=znver3 -C link-arg=-fuse-ld=lld -C link-arg=-O3"
+
+RUN mkdir -p /out
+
+WORKDIR /build/cosmic-files
+RUN <<'EORUN'
+set -euo pipefail
+
+git clone --depth 1 https://github.com/pop-os/cosmic-files.git .
+cargo build --release --locked
+
+install -Dm0755 target/release/cosmic-files /out/usr/bin/cosmic-files
+
+# Install desktop, metainfo, icon, and D-Bus files if present in the repo tree
+if [ -f resources/com.system76.CosmicFiles.desktop ]; then
+  install -Dm0644 resources/com.system76.CosmicFiles.desktop \
+    /out/usr/share/applications/com.system76.CosmicFiles.desktop
+fi
+if [ -f resources/com.system76.CosmicFiles.metainfo.xml ]; then
+  install -Dm0644 resources/com.system76.CosmicFiles.metainfo.xml \
+    /out/usr/share/metainfo/com.system76.CosmicFiles.metainfo.xml
+fi
+if [ -f resources/com.system76.CosmicFiles.svg ]; then
+  install -Dm0644 resources/com.system76.CosmicFiles.svg \
+    /out/usr/share/icons/hicolor/scalable/apps/com.system76.CosmicFiles.svg
+fi
+if [ -f resources/com.system76.CosmicFiles.service ]; then
+  install -Dm0644 resources/com.system76.CosmicFiles.service \
+    /out/usr/share/dbus-1/services/com.system76.CosmicFiles.service
+fi
+
+test -x /out/usr/bin/cosmic-files
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

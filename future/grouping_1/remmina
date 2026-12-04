@@ -18,40 +18,62 @@ ENV CC="aoc" \
     OPTFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays" \
     LINKFLAGS="-fuse-ld=lld -flto=full -O3"
 
-RUN mkdir -p /out
-
-RUN <<'EORUN'
-set -euo pipefail
-dnf install -y \
-  --setopt=install_weak_deps=False \
-  --setopt=tsflags=nodocs \
-  --setopt=keepcache=False \
-  cmake ninja-build pkgconf-pkg-config \
-  gtk3-devel glib2-devel cairo-devel pango-devel \
-  libssh-devel openssl-devel avahi-ui-gtk3-devel freerdp-devel
-dnf clean all
-rm -rf /var/cache/dnf /var/cache/libdnf5
-EORUN
+RUN dnf install -y \
+      --setopt=tsflags=nodocs \
+      --setopt=keepcache=False \
+      --setopt=install_weak_deps=False \
+      libgcrypt-devel \
+      libsodium-devel \
+      libvncserver-devel \
+      vte291-devel \
+      libayatana-appindicator-gtk3-devel \
+      spice-gtk3-devel \
+      libsecret-devel && \
+    dnf clean all && \
+    mkdir -p /out
 
 WORKDIR /build/remmina
 RUN <<'EORUN'
 set -euo pipefail
+
 git clone --depth 1 https://gitlab.com/Remmina/Remmina.git .
-CFLAGS="${OPTFLAGS}" CXXFLAGS="${OPTFLAGS}" LDFLAGS="${LINKFLAGS}" \
+
 cmake -B build -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX=/usr \
   -DCMAKE_C_COMPILER="${CC}" \
   -DCMAKE_CXX_COMPILER="${CXX}" \
+  -DCMAKE_LINKER="${LD}" \
+  -DCMAKE_AR="/usr/bin/${AR}" \
+  -DCMAKE_RANLIB="/usr/bin/${RANLIB}" \
+  -DCMAKE_NM="/usr/bin/${NM}" \
+  -DCMAKE_STRIP="/usr/bin/${STRIP}" \
   -DCMAKE_C_FLAGS="${OPTFLAGS}" \
   -DCMAKE_CXX_FLAGS="${OPTFLAGS}" \
   -DCMAKE_EXE_LINKER_FLAGS="${LINKFLAGS}" \
   -DCMAKE_SHARED_LINKER_FLAGS="${LINKFLAGS}" \
-  -DBUILD_SHARED_LIBS=OFF \
-  -DWITH_MANPAGES=OFF
+  -DWITH_FREERDP3=ON \
+  -DWITH_TRANSLATIONS=OFF \
+  -DWITH_MANPAGES=ON \
+  -DWITH_NEWS=OFF \
+  -DWITH_STATS=OFF \
+  -DWITH_TIP=OFF \
+  -DWITH_ICON_CACHE=OFF \
+  -DWITH_UPDATE_DESKTOP_DB=OFF \
+  -DWITH_X2GO=OFF \
+  -DWITH_GVNC=OFF \
+  -DWITH_WWW=OFF \
+  -DWITH_KF5WALLET=OFF \
+  -DWITH_ST=OFF \
+  -DWITH_XDMCP=OFF \
+  -DWITH_NX=OFF \
+  -DWITH_PYTHONLIBS=OFF
+
 cmake --build build -j16
 DESTDIR=/out cmake --install build
+
 test -x /out/usr/bin/remmina
+rm -rf /build/remmina
 EORUN
 
 FROM scratch AS export
