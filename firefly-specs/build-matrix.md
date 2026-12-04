@@ -2,12 +2,10 @@
 # Importance Priority
 #~~~~~~~~~~~~~~~~~>
 ### Core Phases B, C, & D
---> nvidia-580
 --> nvidia-580-cuda-13.0
 --> charismatic-zen
 #~~~~~~~~~~~~~~~~~>
 ## Phase 4
-kitty
 weston
 wireplumber
 pipewire
@@ -18,13 +16,11 @@ pipewire
 ## Phase 5
 terminal-browser
 clapper
-nautilus
 loupe
 remmina
 #~~~~~~~~~~~~~~~~~>
 ### Core Phases F & G
 --> charismatic-whisper
---> kernel-smu
 #~~~~~~~~~~~~~~~~~>
 ## Phase 7
 nodejs-v8
@@ -32,9 +28,6 @@ fmt
 fzf
 gzip
 json_cpp
-#~~~~~~~~~~~~~~~~~>
-### Core Phase H
---> ryzen-smu
 #~~~~~~~~~~~~~~~~~>
 ## Phase 8
 tar
@@ -52,9 +45,6 @@ qtpaths-qt6
 qtpaths6
 awk
 btrfs-progs
-#~~~~~~~~~~~~~~~~~>
-### Core Phase J
---> nvidia-open-kernel-modules
 #~~~~~~~~~~~~~~~~~>
 ## Phase 10
 sccache
