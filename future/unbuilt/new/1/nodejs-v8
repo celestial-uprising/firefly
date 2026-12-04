@@ -1,28 +1,5 @@
 # Project Firefly: Node.js (V8 LKGR)
-# Fedora 44 + Zen3+ Builder (AOCC 6.0 + ld.lld + Static Runtime Preference)
-FROM fedora:44 AS builder
-
-RUN dnf install -y --setopt=tsflags=nodocs \
-  git \
-  ca-certificates \
-  gcc \
-  gcc-c++ \
-  libstdc++-devel \
-  libstdc++-static \
-  libquadmath \
-  libquadmath-static \
-  lld \
-  ncurses \
-  ncurses-devel \
-  make \
-  python3 \
-  pkgconf-pkg-config \
-  && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"
@@ -40,7 +17,7 @@ ENV CC="aoc" \
     STRIP="llvm-strip" \
     CFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
     CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
-    LDFLAGS="-fuse-ld=lld -flto=full -O3 -static-libstdc++ -static-libgcc -Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
+    LDFLAGS="-fuse-ld=lld -flto=full -O3 -l:libamdlibm.a"
 
 FROM builder AS compiler
 WORKDIR /build/node-v8

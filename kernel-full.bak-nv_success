@@ -1,0 +1,160 @@
+# syntax=docker/dockerfile:1.7
+FROM ghcr.io/celestial-uprising/builder AS compiler
+
+ENV OPTFLAGS="-O3 -march=znver3 -mtune=znver3 -falign-functions=32"
+ENV KERNEL_REF="v7.3.7"
+ENV ZFS_REF="zfs-2.4.5"
+ENV NV_VER="580.196.11"
+
+RUN mkdir -p \
+  /out/boot \
+  /out/usr/lib/modules \
+  /out/usr/lib/firmware \
+  /out/usr/include \
+  /out/usr/bin \
+  /out/etc/ld.so.conf.d
+
+COPY kconfig/ /build/kconfig/
+
+WORKDIR /build/linux
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 --branch "${KERNEL_REF}" https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git .
+make LLVM=1 defconfig
+if [ -f /build/kconfig/custom.config ]; then
+  scripts/kconfig/merge_config.sh -m .config /build/kconfig/custom.config
+fi
+scripts/config --enable CONFIG_MODULES --disable CONFIG_RUST
+make LLVM=1 olddefconfig
+
+make LLVM=1 \
+  KCFLAGS="${OPTFLAGS}" \
+  bzImage modules -j16
+
+KVER="$(make -s LLVM=1 kernelrelease)"
+mkdir -p "/out/usr/lib/modules/${KVER}" /out/boot
+cp arch/x86/boot/bzImage "/out/boot/vmlinuz-${KVER}"
+cp arch/x86/boot/bzImage "/out/usr/lib/modules/${KVER}/vmlinuz"
+cp System.map "/out/boot/System.map-${KVER}"
+cp .config "/out/boot/config-${KVER}"
+make LLVM=1 INSTALL_MOD_PATH=/out/usr/ modules_install
+make LLVM=1 INSTALL_HDR_PATH=/out/usr headers_install
+EORUN
+
+WORKDIR /build/zfs
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 --branch "${ZFS_REF}" https://github.com/openzfs/zfs.git .
+sh autogen.sh
+if ! ./configure \
+  LLVM=1 \
+  CC=clang \
+  LD=ld.lld \
+  AR=llvm-ar \
+  CFLAGS="${OPTFLAGS}" \
+  CXXFLAGS="${OPTFLAGS}" \
+  --prefix=/usr \
+  --with-linux=/build/linux \
+  --with-linux-obj=/build/linux; then
+  grep -n -A 25 "checking whether CONFIG_MODULES is defined" config.log || true
+  exit 1
+fi
+
+make LLVM=1 CC=clang LD=ld.lld AR=llvm-ar -j16
+make install DESTDIR=/out
+
+KVER="$(make -s -C /build/linux LLVM=1 kernelrelease)"
+if [ -d "/out/lib/modules/${KVER}" ]; then
+  mkdir -p "/out/usr/lib/modules/${KVER}"
+  cp -a "/out/lib/modules/${KVER}/." "/out/usr/lib/modules/${KVER}/"
+  rm -rf "/out/lib"
+fi
+EORUN
+
+WORKDIR /build/ryzen_smu
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 https://github.com/amkillam/ryzen_smu.git .
+
+KVER="$(make -s -C /build/linux LLVM=1 kernelrelease)"
+SMU_MOD_DIR="/out/usr/lib/modules/${KVER}/extra/ryzen_smu"
+mkdir -p "${SMU_MOD_DIR}"
+
+make -C /build/linux \
+  M=/build/ryzen_smu \
+  LLVM=1 \
+  CC=clang \
+  LD=ld.lld \
+  AR=llvm-ar \
+  modules \
+  -j16
+
+found_ko=0
+while IFS= read -r ko; do
+  found_ko=1
+  cp -f "${ko}" "${SMU_MOD_DIR}/"
+  modinfo -F vermagic "${ko}" | grep -q "^${KVER}\b" || {
+    echo "ERROR: vermagic mismatch on ${ko} (expected ${KVER})" >&2
+    exit 1
+  }
+done < <(find /build/ryzen_smu -name '*.ko' -type f)
+
+if [ "${found_ko}" -eq 0 ]; then
+  echo "ERROR: no ryzen_smu .ko modules produced" >&2
+  exit 1
+fi
+EORUN
+
+WORKDIR /build/zensmu
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 https://github.com/brauliobo/zensmu.git .
+
+RUSTFLAGS="-C target-cpu=znver3 -C opt-level=3" cargo build --release --workspace
+
+found_bin=0
+for bin in /build/zensmu/target/release/*; do
+  if [ -f "${bin}" ] && [ -x "${bin}" ] && [[ "$(basename "${bin}")" != *.* ]]; then
+    install -m 0755 "${bin}" "/out/usr/bin/$(basename "${bin}")"
+    found_bin=1
+  fi
+done
+
+if [ "${found_bin}" -eq 0 ]; then
+  echo "ERROR: no zensmu release binaries found" >&2
+  exit 1
+fi
+EORUN
+
+WORKDIR /build/nvidia
+RUN <<'EORUN'
+set -euo pipefail
+trap 'echo "ERROR at line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
+
+NV_URL="https://us.download.nvidia.com/XFree86/Linux-x86_64/${NV_VER}/NVIDIA-Linux-x86_64-${NV_VER}.run"
+
+curl -fL --retry 3 --retry-delay 2 -o /tmp/nvidia.run "${NV_URL}"
+sh /tmp/nvidia.run --extract-only --target /build/nvidia/src
+rm -f /tmp/nvidia.run
+
+test -f /build/nvidia/src/.manifest
+head -n 5 /build/nvidia/src/.manifest
+grep -q "${NV_VER}" /build/nvidia/src/.manifest
+
+KVER="$(make -s -C /build/linux LLVM=1 kernelrelease)"
+MOD_DIR="/out/usr/lib/modules/${KVER}/extra/nvidia"
+mkdir -p "${MOD_DIR}"
+
+make -C /build/nvidia/src/kernel \
+  LLVM=1 \
+  CC=clang \
+  LD=ld.lld \
+  AR=llvm-ar \
+  SYSSRC=/build/linux \
+  SYSOUT=/build/linux \
+  IGNORE_CC_MISMATCH=1 \
+  -j16
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /
