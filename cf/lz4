@@ -1,11 +1,6 @@
 # Project Firefly: LZ4
 FROM ghcr.io/celestial-uprising/builder AS builder
 
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
-
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"
 ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"

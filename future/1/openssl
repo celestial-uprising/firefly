@@ -26,8 +26,7 @@ RUN mkdir -p /out && \
     ./Configure linux-x86_64 \
       --prefix=/usr \
       --openssldir=/etc/ssl \
-      --libdir=lib64 \
-      no-static && \
+      --libdir=lib64 && \
     make -j16 && \
     DESTDIR=/out make install_sw && \
     if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
