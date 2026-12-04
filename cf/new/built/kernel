@@ -7,89 +7,16 @@ RUN mkdir -p /out/boot /out/usr/lib/modules /out/usr/include
 
 COPY kconfig/ /build/kconfig/
 
-RUN <<'EORUN'
-set -euo pipefail
-dnf install -y \
-  --setopt=install_weak_deps=False \
-  --setopt=tsflags=nodocs \
-  --setopt=keepcache=False \
-  clang \
-  clang-devel \
-  llvm \
-  llvm-devel \
-  lld \
-  elfutils-libelf-devel \
-  dwarves
-dnf clean all
-rm -rf /var/cache/dnf /var/cache/libdnf5
-EORUN
-
 WORKDIR /build/linux
 RUN <<'EORUN'
 set -euo pipefail
-git clone --depth 1 --branch v7.2.15 https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git .
+git clone --depth 1 --branch v7.3.7 https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git .
 make LLVM=1 defconfig
 if [ -f /build/kconfig/custom.config ]; then
   scripts/kconfig/merge_config.sh -m .config /build/kconfig/custom.config
 fi
 scripts/config --enable CONFIG_MODULES --disable CONFIG_RUST
 make LLVM=1 olddefconfig
-make LLVM=1 prepare
-make LLVM=1 modules_prepare
-grep -q 'CONFIG_MODULES 1' include/generated/autoconf.h
-EORUN
-
-WORKDIR /build/zfs
-RUN <<'EORUN'
-set -euo pipefail
-git clone --depth 1 https://github.com/openzfs/zfs.git .
-sh autogen.sh
-if ! ./configure \
-  LLVM=1 \
-  CC=clang \
-  LD=ld.lld \
-  AR=llvm-ar \
-  CFLAGS="${OPTFLAGS}" \
-  CXXFLAGS="${OPTFLAGS}" \
-  --with-linux=/build/linux \
-  --with-linux-obj=/build/linux \
-  --enable-linux-builtin; then
-  grep -n -A 25 "checking whether CONFIG_MODULES is defined" config.log || true
-  exit 1
-fi
-./copy-builtin /build/linux
-EORUN
-
-WORKDIR /build/linux
-RUN <<'EORUN'
-set -euo pipefail
-if [ -f /build/kconfig/custom.config ]; then
-  scripts/kconfig/merge_config.sh -m .config /build/kconfig/custom.config
-fi
-scripts/config --enable CONFIG_MODULES --disable CONFIG_RUST --enable CONFIG_ZFS
-make LLVM=1 olddefconfig
-
-LDS_HDR="include/asm-generic/vmlinux.lds.h"
-if ! grep -q '\*(\.eh_frame)' "${LDS_HDR}"; then
-  python3 - <<'PY'
-from pathlib import Path
-p = Path("include/asm-generic/vmlinux.lds.h")
-lines = p.read_text().splitlines(keepends=True)
-out, in_discards, inserted = [], False, False
-for line in lines:
-    if not inserted and "#define DISCARDS" in line:
-        in_discards = True
-    out.append(line)
-    if in_discards and not inserted and line.lstrip().startswith("*(.discard"):
-        indent = line[: len(line) - len(line.lstrip())]
-        out.append(f"{indent}*(.eh_frame)\n")
-        inserted = True
-        in_discards = False
-if not inserted:
-    raise SystemExit("Could not insert *(.eh_frame) into DISCARDS")
-p.write_text("".join(out))
-PY
-fi
 
 make LLVM=1 \
   KCFLAGS="${OPTFLAGS}" \
@@ -101,8 +28,38 @@ cp arch/x86/boot/bzImage "/out/boot/vmlinuz-${KVER}"
 cp arch/x86/boot/bzImage "/out/usr/lib/modules/${KVER}/vmlinuz"
 cp System.map "/out/boot/System.map-${KVER}"
 cp .config "/out/boot/config-${KVER}"
-make LLVM=1 INSTALL_MOD_PATH=/out/usr modules_install
+make LLVM=1 INSTALL_MOD_PATH=/out/usr/ modules_install
 make LLVM=1 INSTALL_HDR_PATH=/out/usr headers_install
+EORUN
+
+WORKDIR /build/zfs
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 --branch zfs-2.4.5 https://github.com/openzfs/zfs.git .
+sh autogen.sh
+if ! ./configure \
+  LLVM=1 \
+  CC=clang \
+  LD=ld.lld \
+  AR=llvm-ar \
+  CFLAGS="${OPTFLAGS}" \
+  CXXFLAGS="${OPTFLAGS}" \
+  --prefix=/usr \
+  --with-linux=/build/linux \
+  --with-linux-obj=/build/linux; then
+  grep -n -A 25 "checking whether CONFIG_MODULES is defined" config.log || true
+  exit 1
+fi
+
+make LLVM=1 CC=clang LD=ld.lld AR=llvm-ar -j16
+make install DESTDIR=/out
+
+KVER="$(make -s -C /build/linux LLVM=1 kernelrelease)"
+if [ -d "/out/lib/modules/${KVER}" ] && [ ! -d "/out/usr/lib/modules/${KVER}/extra" ]; then
+  mkdir -p "/out/usr/lib/modules/${KVER}"
+  cp -a "/out/lib/modules/${KVER}/." "/out/usr/lib/modules/${KVER}/"
+  rm -rf "/out/lib"
+fi
 depmod -b /out/usr "${KVER}"
 EORUN
 
