@@ -1,30 +1,6 @@
 # syntax=docker/dockerfile:1
 # Project Firefly: gtk4-layer-shell
-# Fedora 44 + Zen3+ Builder (AOCC 6.0 / ld.lld / AMDLIBM)
-FROM fedora:44 AS builder
-
-RUN dnf install -y \
-  git \
-  gcc \
-  gcc-c++ \
-  make \
-  cmake \
-  meson \
-  ninja-build \
-  pkgconf-pkg-config \
-  lld \
-  libquadmath \
-  gtk4-devel \
-  wayland-devel \
-  vala \
-  wayland-protocols-devel \
-  gobject-introspection-devel \
-  && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"

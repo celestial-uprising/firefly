@@ -1,16 +1,5 @@
 # Project Firefly: Corgi
-# Fedora 44 + Zen3+ Builder
-FROM fedora:44 AS builder
-RUN dnf install -y --setopt=tsflags=nodocs \
-    git \
-    curl \
-    ca-certificates \
-    xz \
-    tar \
-    llvm \
-    lld \
-    perl-Digest-SHA \
-    && dnf clean all
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV BUN_INSTALL="/root/.bun" \
     PATH="/root/.bun/bin:${PATH}" \
@@ -29,7 +18,6 @@ RUN mkdir -p /out/usr/bin /out/usr/lib/corgi-native
 RUN git clone --depth 1 https://github.com/tals/corgi.git /build/corgi
 WORKDIR /build/corgi
 
-# Inject -Dcpu=znver3 into the zig build args in build.ts
 RUN bun -e ' \
   const fs = require("fs"); \
   let src = fs.readFileSync("build.ts", "utf8"); \
@@ -40,7 +28,6 @@ RUN bun -e ' \
   fs.writeFileSync("build.ts", src, "utf8"); \
 ' && grep -n -- "-Dcpu=znver3" build.ts
 
-# Build Corgi executable (dist/corgi) and native artifacts (native/zig-out)
 RUN bun build.ts && \
     ls -la /build/corgi/dist && \
     cp -a /build/corgi/dist/corgi /out/usr/bin/corgi && \

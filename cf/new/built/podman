@@ -1,33 +1,5 @@
 # Project Firefly: Podman
-# Fedora 44 + Zen3+ Builder
-FROM fedora:44 AS builder
-
-RUN dnf install -y \
-  git \
-  golang \
-  make \
-  gcc \
-  pkgconf-pkg-config \
-  gpgme-devel \
-  libassuan-devel \
-  libseccomp-devel \
-  device-mapper-devel \
-  glib2-devel \
-  libselinux-devel \
-  systemd-devel \
-  btrfs-progs-devel \
-  go-md2man \
-  libquadmath \
-  ncurses \
-  glibc-devel \
-  sqlite-devel \
-  shadow-utils-subid-devel \
-  && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-  rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-  rm -f /tmp/aocc*
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"

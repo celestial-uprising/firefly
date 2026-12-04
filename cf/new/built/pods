@@ -1,5 +1,5 @@
 # Project Firefly: pods
-FROM ghcr.io/celestial-uprising/builder:latest AS builder
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"

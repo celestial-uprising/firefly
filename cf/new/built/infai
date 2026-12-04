@@ -1,25 +1,5 @@
 # Project Firefly: Infai
-# Fedora 44 + Zen3+ Builder (AOCC 6.0 + ld.lld + Static Runtime Preference)
-FROM fedora:44 AS builder
-RUN dnf install -y --setopt=tsflags=nodocs \
-    libquadmath \
-    libquadmath-static \
-    libstdc++-devel \
-    libstdc++-static \
-    gcc \
-    gcc-c++ \
-    lld \
-    ncurses \
-    golang \
-    git \
-    make \
-    pkgconf-pkg-config \
-    glibc-devel \
-    && dnf clean all
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
+FROM ghcr.io/celestial-uprising/builder AS builder
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"
 ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"

@@ -1,27 +1,5 @@
 # Project Firefly: amdtop
-# Fedora 44 + Zen3+ Builder (AOCC 6.0 + ld.lld + Static Runtime Preference)
-FROM fedora:44 AS builder
-
-RUN dnf install -y --setopt=tsflags=nodocs \
-  git \
-  curl \
-  ca-certificates \
-  gcc \
-  gcc-c++ \
-  pkgconf-pkg-config \
-  libstdc++-devel \
-  libstdc++-static \
-  libquadmath \
-  libquadmath-static \
-  lld \
-  libdrm-devel \
-  ncurses \
-  && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"
@@ -33,10 +11,6 @@ ENV CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
 ENV RUSTUP_HOME="/usr/local/rustup"
 ENV CARGO_HOME="/usr/local/cargo"
 ENV PATH="/usr/local/cargo/bin:${PATH}"
-
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
-    sh -s -- -y --default-toolchain nightly --profile minimal && \
-    rustup component add rust-src --toolchain nightly
 
 ENV CARGO_BUILD_TARGET="x86_64-unknown-linux-gnu" \
     CARGO_BUILD_JOBS="16" \

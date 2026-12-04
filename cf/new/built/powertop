@@ -1,31 +1,6 @@
 # Project Firefly: powertop
-# Fedora 44 + Zen3+ Builder (AOCC 6.0 + ld.lld + Static Runtime Preference)
-FROM fedora:44 AS builder
+FROM ghcr.io/celestial-uprising/builder AS builder
 
-RUN dnf install -y --setopt=tsflags=nodocs \
-  git \
-  gcc \
-  gcc-c++ \
-  libstdc++-devel \
-  libstdc++-static \
-  meson \
-  ninja-build \
-  pkgconf-pkg-config \
-  ncurses-devel \
-  libnl3-devel \
-  libtracefs-devel \
-  libtraceevent-devel \
-  gettext-devel \
-  libquadmath \
-  libquadmath-static \
-  lld \
-  ncurses \
-  && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"

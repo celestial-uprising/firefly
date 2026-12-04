@@ -1,18 +1,5 @@
 # syntax=docker/dockerfile:1
-# Target: x86_64 AMD Zen 3 (znver3) on Fedora 44 with AOCC 6.0 + ld.lld + AMDLIBM
-
-FROM fedora:44 AS builder
-
-RUN dnf install -y --setopt=tsflags=nodocs \
-    git curl ca-certificates make cmake ninja-build meson scdoc \
-    pkgconf-pkg-config gcc gcc-c++ glibc-devel libstdc++-devel libstdc++-static \
-    libquadmath libquadmath-static lld \
-    && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}" \
@@ -36,10 +23,6 @@ FROM builder AS compiler
 
 ARG REPO_URL=https://github.com/89luca89/distrobox.git
 ARG REPO_REF=main
-
-RUN dnf install -y --setopt=tsflags=nodocs \
-    findutils coreutils \
-    && dnf clean all
 
 WORKDIR /build/src
 RUN git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" . && \

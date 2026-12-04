@@ -1,39 +1,6 @@
 # syntax=docker/dockerfile:1
 # Project Firefly: Ironbar
-# Fedora 44 + Zen3+ Builder (AOCC 6.0 / ld.lld / AMDLIBM + Rust 2024, Static-First)
-FROM fedora:44 AS builder
-
-RUN dnf install -y --setopt=tsflags=nodocs \
-  git \
-  rust \
-  cargo \
-  clang \
-  gcc \
-  gcc-c++ \
-  make \
-  pkgconf-pkg-config \
-  lld \
-  libstdc++-devel \
-  libstdc++-static \
-  libquadmath \
-  libquadmath-static \
-  gtk4-devel \
-  gtk4-layer-shell-devel \
-  dbus-devel \
-  glib2-devel \
-  cairo-devel \
-  pango-devel \
-  gdk-pixbuf2-devel \
-  pulseaudio-libs-devel \
-  libevdev-devel \
-  luajit-devel \
-  openssl-devel \
-  && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"

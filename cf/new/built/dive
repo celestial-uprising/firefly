@@ -1,23 +1,6 @@
 # Project Firefly: Dive
-# Fedora 44 + Zen3+ Builder (AOCC 6.0 + ld.lld + Static Runtime Preference)
-FROM fedora:44 AS builder
-RUN dnf install -y --setopt=tsflags=nodocs \
-    libstdc++-devel \
-    libstdc++-static \
-    libquadmath \
-    libquadmath-static \
-    lld \
-    ncurses \
-    golang \
-    git \
-    make \
-    pkgconf-pkg-config \
-    glibc-devel \
-    && dnf clean all
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
+FROM ghcr.io/celestial-uprising/builder AS builder
+
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"
 ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"
@@ -39,7 +22,8 @@ ENV GOPATH="/go" \
     STRIP="llvm-strip" \
     CGO_CFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fvector-transform -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
     CGO_CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fvector-transform -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays -fstruct-layout=7 -fveclib=AMDLIBM" \
-    CGO_LDFLAGS="-fuse-ld=lld -static-libstdc++ -static-libgcc -Wl,-O3,-z,opt,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
+
+CGO_LDFLAGS="-fuse-ld=lld -static-libstdc++ -static-libgcc -Wl,-O3,-z,opt,--gc-sections,--as-needed,--no-fatal-warnings -l:libamdlibm.a"
 RUN mkdir -p /out/usr/bin
 FROM builder AS compiler
 WORKDIR /build

@@ -15,16 +15,6 @@ ENV PATH="${AOCC_DIR}/bin:${PATH}" \
     NM="llvm-nm" \
     STRIP="llvm-strip"
 
-RUN <<'EORUN'
-set -euo pipefail
-dnf install -y \
-    --setopt=install_weak_deps=False \
-    --setopt=tsflags=nodocs \
-    --setopt=keepcache=False \
-    elfutils-libelf-devel 
-dnf clean all
-EORUN
-
 FROM builder AS compiler
 
 RUN mkdir -p /out/usr/bin

@@ -1,39 +1,5 @@
 # Project Firefly: mGBA (Qt UI + Stock Shaders/Filters, No FFmpeg) on Fedora 44 + AOCC 6.0 (Zen 3)
-FROM fedora:44 AS builder
-
-RUN dnf install -y --setopt=tsflags=nodocs \
-  git \
-  cmake \
-  ninja-build \
-  gcc \
-  gcc-c++ \
-  libstdc++-devel \
-  libstdc++-static \
-  libquadmath \
-  libquadmath-devel \
-  libquadmath-static \
-  lld \
-  ncurses \
-  ncurses-devel \
-  make \
-  pkgconf-pkg-config \
-  qt6-qtbase-devel \
-  qt6-qtmultimedia-devel \
-  qt6-qttools-devel \
-  qt6-linguist \
-  mesa-libGL-devel \
-  SDL2-devel \
-  libpng-devel \
-  zlib-devel \
-  sqlite-devel \
-  libzip-devel \
-  libedit-devel \
-  && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="/usr/lib64/qt6/bin:${AOCC_DIR}/bin:${PATH}" \

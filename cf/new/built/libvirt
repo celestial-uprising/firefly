@@ -1,53 +1,5 @@
 # Project Firefly: libvirt (Zen3+ / AOCC 6.0 + ld.lld + Static Runtime Preference)
-# Fedora 44 Builder — bootc layout under /out/usr
-FROM fedora:44 AS builder
-
-RUN dnf install -y --setopt=tsflags=nodocs \
-  git \
-  msgfmt \
-  ca-certificates \
-  gcc \
-  gcc-c++ \
-  libstdc++-devel \
-  libstdc++-static \
-  libquadmath \
-  libquadmath-static \
-  lld \
-  ncurses \
-  ncurses-devel \
-  meson \
-  ninja-build \
-  pkgconf-pkg-config \
-  python3 \
-  python3-docutils \
-  libxml2-devel \
-  libxslt \
-  glib2-devel \
-  gnutls-devel \
-  libnl3-devel \
-  libtirpc-devel \
-  libssh-devel \
-  libssh2-devel \
-  libcurl-devel \
-  json-c-devel \
-  libcap-ng-devel \
-  libacl-devel \
-  libattr-devel \
-  libpcap-devel \
-  libpciaccess-devel \
-  numactl-devel \
-  systemd-devel \
-  libselinux-devel \
-  polkit-devel \
-  readline-devel \
-  bash-completion \
-  bash-completion-devel \
-  && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}" \

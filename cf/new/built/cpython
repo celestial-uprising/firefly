@@ -1,34 +1,5 @@
 # Project Firefly: CPython
-# Fedora 44 + Zen3+ Builder (AOCC 6.0 + ld.lld + Static Runtime Preference)
-FROM fedora:44 AS builder
-
-RUN dnf install -y --setopt=tsflags=nodocs \
-  git \
-  ca-certificates \
-  gcc \
-  gcc-c++ \
-  libstdc++-devel \
-  libstdc++-static \
-  libquadmath \
-  libquadmath-static \
-  lld \
-  ncurses \
-  ncurses-devel \
-  make \
-  pkgconf-pkg-config \
-  libffi-devel \
-  openssl-devel \
-  zlib-devel \
-  bzip2-devel \
-  xz-devel \
-  readline-devel \
-  sqlite-devel \
-  && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"

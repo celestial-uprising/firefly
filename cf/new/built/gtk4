@@ -1,51 +1,6 @@
 # syntax=docker/dockerfile:1
 # Project Firefly: GTK4
-# Fedora 44 + Zen3+ Builder (AOCC 6.0 / ld.lld / AMDLIBM)
-FROM fedora:44 AS builder
-
-RUN dnf install -y \
-  git \
-  gcc \
-  gcc-c++ \
-  make \
-  cmake \
-  meson \
-  ninja-build \
-  pkgconf-pkg-config \
-  lld \
-  libquadmath \
-  wayland-devel \
-  wayland-protocols-devel \
-  libxkbcommon-devel \
-  glib2-devel \
-  cairo-devel \
-  pango-devel \
-  gdk-pixbuf2-devel \
-  graphene-devel \
-  harfbuzz-devel \
-  fribidi-devel \
-  fontconfig-devel \
-  libepoxy-devel \
-  vulkan-loader-devel \
-  glslang-devel \
-  libdrm-devel \
-  mesa-libEGL-devel \
-  iso-codes-devel \
-  gobject-introspection-devel \
-  cairo-gobject-devel \
-  libtiff-devel \
-  gstreamer1-plugins-bad-free-devel \
-  glslc \
-  gstreamer1-devel \
-  gstreamer1-plugins-base-devel \
-  gi-docgen \
-  sassc \
-  && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"

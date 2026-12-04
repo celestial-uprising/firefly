@@ -1,16 +1,6 @@
 # Project Firefly: Rhun
-# Fedora 44 Assembly Builder (ld.lld + Zen 3 + Static Runtime Preference)
-FROM fedora:44 AS builder
-RUN dnf install -y --setopt=tsflags=nodocs \
-    git \
-    binutils \
-    lld \
-    diffutils \
-    gcc \
-    gcc-c++ \
-    libstdc++-devel \
-    libstdc++-static \
-    && dnf clean all
+FROM ghcr.io/celestial-uprising/builder AS builder
+
 
 ENV MAKEFLAGS="-j16" \
     LD="ld.lld" \
@@ -23,7 +13,6 @@ RUN mkdir -p /out/usr/bin /out/usr/share/applications /out/usr/share/icons/hicol
 RUN git clone --depth 1 https://github.com/vshvedov/rhun.git /build/rhun
 WORKDIR /build/rhun
 
-# Build stripped release binary and stage binary + desktop assets
 RUN ./build.sh release && \
     cp -a /build/rhun/build/rhun /out/usr/bin/rhun && \
     if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \

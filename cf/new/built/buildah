@@ -1,18 +1,6 @@
 # syntax=docker/dockerfile:1
-# Target: x86_64 AMD Zen 3 (znver3) on Fedora 44 with AOCC 6.0 + ld.lld + AMDLIBM
-
-FROM fedora:44 AS builder
-
-RUN dnf install -y --setopt=tsflags=nodocs \
-    git file curl ca-certificates make cmake ninja-build meson scdoc \
-    pkgconf-pkg-config gcc gcc-c++ glibc-devel libstdc++-devel libstdc++-static \
-    libquadmath libquadmath-static lld \
-    && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
+# Project Firefly: buildah
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}" \
@@ -37,11 +25,6 @@ FROM builder AS compiler
 ARG REPO_URL=https://github.com/containers/buildah.git
 ARG REPO_REF=main
 
-RUN dnf install -y --setopt=tsflags=nodocs \
-    golang go-md2man gpgme-devel device-mapper-devel btrfs-progs-devel \
-    libassuan-devel libseccomp-devel glib2-devel shadow-utils-subid-devel \
-    && dnf clean all
-
 WORKDIR /build/src
 RUN git clone --depth 1 --branch "${REPO_REF}" "${REPO_URL}" . && \
     mkdir -p /out
@@ -58,7 +41,6 @@ ENV GOOS="linux" \
 RUN make -j"$(nproc)" PREFIX=/usr EXTRA_LDFLAGS="-s -w -extldflags=-fuse-ld=lld -extldflags=-static-libstdc++ -extldflags=-static-libgcc -extldflags=-Wl,-O3,--gc-sections,--as-needed,--no-fatal-warnings" && \
     make install DESTDIR=/out PREFIX=/usr
 
-# Normalize /out/usr/sbin -> /out/usr/bin, clean dev clutter, strip binaries, and inspect NEEDED libs
 RUN if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
       mkdir -p /out/usr/bin && cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin; \
     fi && \

@@ -1,51 +1,7 @@
 # Project Firefly: MPV
-# Fedora 44 Builder using custom ffmpeg + libplacebo (>=7.387.0)
+FROM ghcr.io/celestial-uprising/builder AS builder
 FROM ghcr.io/celestial-uprising/firefly:ffmpeg AS ffmpeg-artifacts
 FROM ghcr.io/celestial-uprising/firefly:libplacebo AS libplacebo-artifacts
-
-FROM fedora:44 AS builder
-
-RUN dnf install -y --setopt=tsflags=nodocs \
-  git \
-  gcc \
-  gcc-c++ \
-  libstdc++-devel \
-  libstdc++-static \
-  cmake \
-  meson \
-  ninja-build \
-  pkgconf-pkg-config \
-  libva-devel \
-  openssl-devel \
-  libass-devel \
-  vulkan-devel \
-  glslang-devel \
-  spirv-tools-devel \
-  libshaderc-devel \
-  lcms2-devel \
-  libdovi-devel \
-  xxhash-devel \
-  libxkbcommon-devel \
-  wayland-devel \
-  wayland-protocols-devel \
-  mesa-libgbm-devel \
-  libdrm-devel \
-  libX11-devel \
-  libXext-devel \
-  libXrandr-devel \
-  libXpresent-devel \
-  pipewire-devel \
-  alsa-lib-devel \
-  libquadmath \
-  libquadmath-static \
-  lld \
-  ncurses \
-  && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"

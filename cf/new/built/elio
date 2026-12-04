@@ -1,7 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Project Firefly: Elio
-# Fedora 44 + Zen3+ Builder
-FROM fedora:44 AS builder
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0" \
     RUSTUP_HOME="/usr/local/rustup" \
@@ -29,29 +28,6 @@ ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0" \
     CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -zopt" \
     PKG_CONFIG_ALLOW_SYSTEM_CFLAGS="0" \
     PKG_CONFIG_ALLOW_SYSTEM_LIBS="0"
-
-COPY aocc-v6/aocc* /tmp/
-
-RUN <<'EORUN'
-set -euo pipefail
-dnf install -y \
-    --setopt=install_weak_deps=False \
-    --setopt=tsflags=nodocs \
-    --setopt=keepcache=False \
-    ca-certificates \
-    curl \
-    gcc \
-    libquadmath \
-    ncurses
-dnf clean all
-rm -rf /var/cache/dnf /var/cache/libdnf5
-cat /tmp/aocc* > /tmp/aocc.rpm
-rpm -ivh --nodigest --nosignature /tmp/aocc.rpm
-rm -f /tmp/aocc*
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
-    sh -s -- -y --default-toolchain nightly --profile minimal
-rustup component add rust-src --toolchain nightly
-EORUN
 
 FROM builder AS compiler
 WORKDIR /build

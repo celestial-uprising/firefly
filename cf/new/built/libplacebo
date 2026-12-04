@@ -1,34 +1,5 @@
 # Project Firefly: libPlacebo (v7.387.0)
-# Fedora 44 Builder (AOCC 6.0 + ld.lld + Static Runtime Preference)
-FROM fedora:44 AS builder
-
-RUN dnf install -y --setopt=tsflags=nodocs \
-  git \
-  gcc \
-  gcc-c++ \
-  libstdc++-devel \
-  libstdc++-static \
-  meson \
-  ninja-build \
-  pkgconf-pkg-config \
-  python3-jinja2 \
-  vulkan-headers \
-  vulkan-loader-devel \
-  glslang-devel \
-  libshaderc-devel \
-  lcms2-devel \
-  libdovi-devel \
-  xxhash-devel \
-  libquadmath \
-  libquadmath-static \
-  lld \
-  ncurses \
-  && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"
@@ -91,13 +62,11 @@ find /out/usr -type f \( -executable -o -name "*.so*" \) \
   -exec llvm-strip --strip-unneeded {} + 2>/dev/null || true
 EOF
 
-# Dev payload (keeps headers, pkgconfig, and libs under /usr/...)
 FROM compiler AS dev-stage
 
 FROM scratch AS dev
 COPY --from=dev-stage /out/ /
 
-# Runtime payload (strips headers and pkgconfig)
 FROM compiler AS runtime-stage
 RUN <<'EOF'
 set -euo pipefail

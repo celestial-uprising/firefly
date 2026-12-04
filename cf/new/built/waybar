@@ -1,62 +1,6 @@
 # syntax=docker/dockerfile:1
 # Project Firefly: Waybar
-# Fedora 44 + Zen3+ Builder (AOCC 6.0 / ld.lld / AMDLIBM / Static C++mm)
-FROM fedora:44 AS builder
-
-RUN dnf install -y \
-  git \
-  m4 \
-  gcc \
-  gcc-c++ \
-  make \
-  cmake \
-  meson \
-  ninja-build \
-  pkgconf-pkg-config \
-  perl \
-  perl-XML-Parser \
-  libxslt \
-  docbook-style-xsl \
-  mm-common \
-  doxygen \
-  graphviz \
-  python3-packaging \
-  python3-mako \
-  scdoc \
-  lld \
-  libquadmath \
-  wayland-devel \
-  wayland-protocols-devel \
-  glib2-devel \
-  atk-devel \
-  cairo-devel \
-  pango-devel \
-  gdk-pixbuf2-devel \
-  gtk3-devel \
-  gtk-layer-shell-devel \
-  libdbusmenu-gtk3-devel \
-  pipewire-devel \
-  wireplumber-devel \
-  systemd-devel \
-  libevdev-devel \
-  libinput-devel \
-  libnl3-devel \
-  libxkbcommon-devel \
-  jsoncpp-devel \
-  fmt-devel \
-  spdlog-devel \
-  upower-devel \
-  date-devel \
-  fftw-devel \
-  iniparser-devel \
-  playerctl-devel \
-  libmpdclient-devel \
-  && dnf clean all
-
-COPY aocc-v6/aocc* /tmp/
-RUN cat /tmp/aocc* > /tmp/aocc.rpm && \
-    rpm -ivh --nodigest --nosignature /tmp/aocc.rpm && \
-    rm -f /tmp/aocc*
+FROM ghcr.io/celestial-uprising/builder AS builder
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"
