@@ -1,0 +1,93 @@
+# syntax=docker/dockerfile:1.7
+FROM fedora:45 AS compiler
+
+RUN dnf install -y \
+  --setopt=tsflags=nodocs \
+  --setopt=keepcache=False \
+  --setopt=install_weak_deps=False \
+  gcc \
+  gcc-c++ \
+  make \
+  python3-sphinx \
+  python3-pip \
+  libxkbcommon-x11-devel \
+  golang \
+  python3-devel \
+  pkgconf-pkg-config \
+  simde-devel \
+  harfbuzz-devel \
+  zlib-ng-compat-devel \
+  libpng-devel \
+  lcms2-devel \
+  xxhash-devel \
+  openssl-devel \
+  pixman-devel \
+  cairo-devel \
+  freetype-devel \
+  fontconfig-devel \
+  libcanberra-devel \
+  systemd-devel \
+  mesa-libGL-devel \
+  libxkbcommon-devel \
+  wayland-devel \
+  wayland-protocols-devel \
+  libX11-devel \
+  libXrandr-devel \
+  libXinerama-devel \
+  libXcursor-devel \
+  libXi-devel \
+  libxcb-devel \
+  dbus-devel \
+  git \
+  curl \
+  unzip && \
+  dnf clean all && \
+  pip install --no-cache-dir --break-system-packages \
+    sphinx-copybutton \
+    sphinx-design \
+    sphinxext-opengraph \
+    furo && \
+  mkdir -p /out /usr/share/fonts/nerd-fonts
+
+WORKDIR /build/slang
+RUN <<'EORUN'
+set -euo pipefail
+SLANG_VERSION="2026.23.1"
+SLANG_TARBALL="slang-${SLANG_VERSION}-linux-x86_64.tar.gz"
+curl -fL --retry 3 --retry-delay 2 -o "/tmp/${SLANG_TARBALL}" \
+  "https://github.com/shader-slang/slang/releases/download/v${SLANG_VERSION}/${SLANG_TARBALL}"
+tar -xzf "/tmp/${SLANG_TARBALL}" -C /usr/local
+rm -f "/tmp/${SLANG_TARBALL}"
+SLANG_LIB_DIR="$(dirname "$(find /usr/local -name 'libslang-compiler.so*' | head -n 1)")"
+test -n "${SLANG_LIB_DIR}"
+echo "${SLANG_LIB_DIR}" > /etc/ld.so.conf.d/slang.conf
+ldconfig
+command -v slangc
+LD_LIBRARY_PATH="${SLANG_LIB_DIR}:${LD_LIBRARY_PATH:-}" slangc -h >/dev/null
+rm -rf /build/slang
+EORUN
+
+WORKDIR /build/kitty
+RUN <<'EORUN'
+set -euo pipefail
+NERD_FONTS_URL="https://github.com/ryanoasis/nerd-fonts/releases/latest/download/NerdFontsSymbolsOnly.zip"
+curl -fL --retry 3 --retry-delay 2 -o /tmp/NerdFontsSymbolsOnly.zip "${NERD_FONTS_URL}"
+test -s /tmp/NerdFontsSymbolsOnly.zip
+unzip -tq /tmp/NerdFontsSymbolsOnly.zip
+unzip -q /tmp/NerdFontsSymbolsOnly.zip -d /usr/share/fonts/nerd-fonts
+rm -f /tmp/NerdFontsSymbolsOnly.zip
+test -f /usr/share/fonts/nerd-fonts/SymbolsNerdFontMono-Regular.ttf
+git clone --depth 1 https://github.com/kovidgoyal/kitty.git .
+mkdir -p fonts
+cp -f /usr/share/fonts/nerd-fonts/SymbolsNerdFontMono-Regular.ttf fonts/SymbolsNerdFontMono-Regular.ttf
+SLANG_LIB_DIR="$(dirname "$(find /usr/local -name 'libslang-compiler.so*' | head -n 1)")"
+export LD_LIBRARY_PATH="${SLANG_LIB_DIR}:${LD_LIBRARY_PATH:-}"
+export CGO_ENABLED=0
+python3 setup.py linux-package --prefix=/out/usr
+test -x /out/usr/bin/kitty
+test -d /out/usr/lib/kitty/shell-integration
+rm -rf /build/kitty
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1.7
+FROM ghcr.io/celestial-uprising/builder AS compiler
+
+ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
+ENV PATH="${AOCC_DIR}/bin:${PATH}"
+ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"
+ENV LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}"
+ENV C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}"
+ENV CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
+
+ENV CC="aoc" \
+    CXX="aoc++" \
+    AR="llvm-ar" \
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="aoc" \
+    RUSTFLAGS="-C target-cpu=znver3 -C link-arg=-fuse-ld=lld"
+
+RUN mkdir -p /out/usr/bin
+
+WORKDIR /build/xwayland-satellite
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 https://github.com/Supreeeme/xwayland-satellite.git .
+cargo build --release --locked
+install -Dm755 target/release/xwayland-satellite /out/usr/bin/xwayland-satellite
+test -x /out/usr/bin/xwayland-satellite
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

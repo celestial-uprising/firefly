@@ -1,0 +1,63 @@
+# syntax=docker/dockerfile:1.7
+FROM ghcr.io/celestial-uprising/builder AS compiler
+
+ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
+ENV PATH="${AOCC_DIR}/bin:${PATH}"
+ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"
+ENV LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}"
+ENV C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}"
+ENV CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
+
+ENV CC="aoc" \
+    CXX="aoc++" \
+    LD="ld.lld" \
+    AR="llvm-ar" \
+    RANLIB="llvm-ranlib" \
+    NM="llvm-nm" \
+    STRIP="llvm-strip" \
+    OPTFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays" \
+    LINKFLAGS="-fuse-ld=lld -flto=full -O3"
+
+RUN mkdir -p /out
+
+RUN <<'EORUN'
+set -euo pipefail
+dnf install -y \
+  --setopt=install_weak_deps=False \
+  --setopt=tsflags=nodocs \
+  --setopt=keepcache=False \
+  cmake ninja-build pkgconf-pkg-config \
+  qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools-devel \
+  pam-devel systemd-devel libxcb-devel \
+  python3-docutils
+dnf clean all
+rm -rf /var/cache/dnf /var/cache/libdnf5
+EORUN
+
+WORKDIR /build/sddm
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 https://github.com/sddm/sddm.git .
+CFLAGS="${OPTFLAGS}" CXXFLAGS="${OPTFLAGS}" LDFLAGS="${LINKFLAGS}" \
+cmake -B build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX=/usr \
+  -DCMAKE_INSTALL_LIBEXECDIR=/usr/libexec \
+  -DCMAKE_C_COMPILER="${CC}" \
+  -DCMAKE_CXX_COMPILER="${CXX}" \
+  -DCMAKE_C_FLAGS="${OPTFLAGS}" \
+  -DCMAKE_CXX_FLAGS="${OPTFLAGS}" \
+  -DCMAKE_EXE_LINKER_FLAGS="${LINKFLAGS}" \
+  -DCMAKE_SHARED_LINKER_FLAGS="${LINKFLAGS}" \
+  -DCMAKE_MODULE_LINKER_FLAGS="${LINKFLAGS}" \
+  -DBUILD_SHARED_LIBS=OFF \
+  -DBUILD_WITH_QT6=ON \
+  -DBUILD_MAN_PAGES=OFF \
+  -DENABLE_JOURNALD=ON
+cmake --build build -j16
+DESTDIR=/out cmake --install build
+test -x /out/usr/bin/sddm
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

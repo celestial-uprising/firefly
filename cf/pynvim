@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1.7
+FROM ghcr.io/celestial-uprising/builder AS compiler
+
+ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
+ENV PATH="${AOCC_DIR}/bin:${PATH}"
+ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"
+ENV LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}"
+ENV C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}"
+ENV CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
+
+RUN mkdir -p /out
+
+WORKDIR /build/pynvim
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 https://github.com/neovim/pynvim.git .
+pip install --no-build-isolation --no-deps --prefix=/usr --root=/out .
+test -d /out/usr
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /
