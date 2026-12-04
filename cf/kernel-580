@@ -12,7 +12,8 @@ RUN mkdir -p \
   /out/usr/lib/firmware \
   /out/usr/include \
   /out/usr/bin \
-  /out/etc/ld.so.conf.d
+  /out/etc/ld.so.conf.d \
+  && rm -rf /out/usr/sbin
 
 COPY kconfig/ /build/kconfig/
 
@@ -39,6 +40,7 @@ cp System.map "/out/boot/System.map-${KVER}"
 cp .config "/out/boot/config-${KVER}"
 make LLVM=1 INSTALL_MOD_PATH=/out/usr/ modules_install
 make LLVM=1 INSTALL_HDR_PATH=/out/usr headers_install
+rm -rf /out/usr/sbin
 EORUN
 
 WORKDIR /build/zfs
@@ -54,6 +56,7 @@ if ! ./configure \
   CFLAGS="${OPTFLAGS}" \
   CXXFLAGS="${OPTFLAGS}" \
   --prefix=/usr \
+  --sbindir=/usr/bin \
   --with-linux=/build/linux \
   --with-linux-obj=/build/linux; then
   grep -n -A 25 "checking whether CONFIG_MODULES is defined" config.log || true
@@ -69,6 +72,7 @@ if [ -d "/out/lib/modules/${KVER}" ]; then
   cp -a "/out/lib/modules/${KVER}/." "/out/usr/lib/modules/${KVER}/"
   rm -rf "/out/lib"
 fi
+rm -rf /out/usr/sbin
 EORUN
 
 WORKDIR /build/ryzen_smu
@@ -129,8 +133,6 @@ EORUN
 WORKDIR /build/nvidia
 RUN <<'EORUN'
 set -euo pipefail
-trap 'echo "ERROR at line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
-
 NV_URL="https://us.download.nvidia.com/XFree86/Linux-x86_64/${NV_VER}/NVIDIA-Linux-x86_64-${NV_VER}.run"
 
 curl -fL --retry 3 --retry-delay 2 -o /tmp/nvidia.run "${NV_URL}"
@@ -138,7 +140,6 @@ sh /tmp/nvidia.run --extract-only --target /build/nvidia/src
 rm -f /tmp/nvidia.run
 
 test -f /build/nvidia/src/.manifest
-head -n 5 /build/nvidia/src/.manifest
 grep -q "${NV_VER}" /build/nvidia/src/.manifest
 
 KVER="$(make -s -C /build/linux LLVM=1 kernelrelease)"
@@ -154,6 +155,105 @@ make -C /build/nvidia/src/kernel \
   SYSOUT=/build/linux \
   IGNORE_CC_MISMATCH=1 \
   -j16
+
+found_nv_ko=0
+while IFS= read -r ko; do
+  found_nv_ko=1
+  cp -f "${ko}" "${MOD_DIR}/"
+  modinfo -F vermagic "${ko}" | grep -q "^${KVER}\b" || {
+    echo "ERROR: vermagic mismatch on ${ko} (expected ${KVER})" >&2
+    exit 1
+  }
+done < <(find /build/nvidia/src/kernel -name '*.ko' -type f)
+
+if [ "${found_nv_ko}" -eq 0 ]; then
+  echo "ERROR: no NVIDIA .ko modules produced" >&2
+  exit 1
+fi
+
+STAGE_DIR="/tmp/nv-stage"
+rm -rf "${STAGE_DIR}"
+mkdir -p \
+  "${STAGE_DIR}/usr/bin" \
+  "${STAGE_DIR}/usr/lib64" \
+  "${STAGE_DIR}/usr/lib64/gbm" \
+  "${STAGE_DIR}/usr/lib64/vdpau" \
+  "${STAGE_DIR}/usr/lib/firmware/nvidia/${NV_VER}" \
+  "${STAGE_DIR}/usr/share/glvnd/egl_vendor.d" \
+  "${STAGE_DIR}/usr/share/egl/egl_external_platform.d" \
+  "${STAGE_DIR}/usr/share/vulkan/icd.d" \
+  "${STAGE_DIR}/usr/share/nvidia"
+
+install_with_soname() {
+  local src_glob="$1"
+  local dest_dir="$2"
+  local mode="$3"
+
+  shopt -s nullglob
+  for lib in ${src_glob}; do
+    [ -f "${lib}" ] || continue
+    local base soname
+    base="$(basename "${lib}")"
+    install -m "${mode}" "${lib}" "${dest_dir}/${base}"
+    soname="$(readelf -d "${lib}" 2>/dev/null | awk '/\(SONAME\)/ {gsub(/\[|\]/, "", $NF); print $NF}' || true)"
+    if [ -n "${soname}" ] && [ "${soname}" != "${base}" ] && [ ! -e "${dest_dir}/${soname}" ]; then
+      ln -s "${base}" "${dest_dir}/${soname}"
+    fi
+  done
+}
+
+for bin in \
+  nvidia-smi \
+  nvidia-debugdump \
+  nvidia-persistenced \
+  nvidia-powerd \
+  nvidia-ngx-updater \
+  nvidia-modprobe \
+  nvidia-cuda-mps-control \
+  nvidia-cuda-mps-server; do
+  if [ -f "/build/nvidia/src/${bin}" ]; then
+    install -m 0755 "/build/nvidia/src/${bin}" "${STAGE_DIR}/usr/bin/${bin}"
+  fi
+done
+
+install_with_soname "/build/nvidia/src/lib*.so.${NV_VER}" "${STAGE_DIR}/usr/lib64" "0644"
+install_with_soname "/build/nvidia/src/lib*.${NV_VER}" "${STAGE_DIR}/usr/lib64" "0644"
+install_with_soname "/build/nvidia/src/libvdpau_nvidia.so*" "${STAGE_DIR}/usr/lib64/vdpau" "0644"
+
+shopt -s nullglob
+for f in /build/nvidia/src/10_nvidia.json /build/nvidia/src/*egl_vendor*.json; do
+  [ -f "${f}" ] && install -m 0644 "${f}" "${STAGE_DIR}/usr/share/glvnd/egl_vendor.d/$(basename "${f}")"
+done
+for f in /build/nvidia/src/*egl-external-platform*.json /build/nvidia/src/*_wayland.json /build/nvidia/src/*_gbm.json; do
+  [ -f "${f}" ] && install -m 0644 "${f}" "${STAGE_DIR}/usr/share/egl/egl_external_platform.d/$(basename "${f}")"
+done
+for f in /build/nvidia/src/*_gbm*.so*; do
+  [ -f "${f}" ] && install -m 0644 "${f}" "${STAGE_DIR}/usr/lib64/gbm/$(basename "${f}")"
+done
+for f in /build/nvidia/src/*nvidia_icd*.json; do
+  [ -f "${f}" ] && install -m 0644 "${f}" "${STAGE_DIR}/usr/share/vulkan/icd.d/$(basename "${f}")"
+done
+for f in /build/nvidia/src/nvidia-application-profiles-*; do
+  [ -f "${f}" ] && install -m 0644 "${f}" "${STAGE_DIR}/usr/share/nvidia/$(basename "${f}")"
+done
+for f in /build/nvidia/src/firmware/* /build/nvidia/src/gsp*.bin; do
+  [ -f "${f}" ] && install -m 0644 "${f}" "${STAGE_DIR}/usr/lib/firmware/nvidia/${NV_VER}/$(basename "${f}")"
+done
+shopt -u nullglob
+
+cp -a "${STAGE_DIR}/usr/." /out/usr/
+rm -rf "${STAGE_DIR}"
+rm -rf /out/usr/sbin
+
+cat <<'LDCONF' > /out/etc/ld.so.conf.d/nvidia.conf
+/usr/lib64
+/usr/lib64/vdpau
+LDCONF
+
+depmod -b /out/usr "${KVER}"
+modinfo -b /out/usr -k "${KVER}" nvidia nvidia_drm zfs ryzen_smu >/dev/null
+
+rm -rf /build/nvidia /build/ryzen_smu /build/zensmu /build/zfs /build/linux
 EORUN
 
 FROM scratch AS export
