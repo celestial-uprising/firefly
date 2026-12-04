@@ -15,8 +15,8 @@ ENV CC="aoc" \
     RANLIB="llvm-ranlib" \
     NM="llvm-nm" \
     STRIP="llvm-strip" \
-    OPTFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays" \
-    LINKFLAGS="-fuse-ld=lld -flto=full -O3"
+    OPTFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform" \
+    LINKFLAGS="-fuse-ld=lld"
 
 RUN dnf install -y \
       --setopt=tsflags=nodocs \
@@ -47,40 +47,22 @@ cmake -B build -G Ninja \
   -DCMAKE_CXX_FLAGS="${OPTFLAGS}" \
   -DCMAKE_EXE_LINKER_FLAGS="${LINKFLAGS}" \
   -DCMAKE_SHARED_LINKER_FLAGS="${LINKFLAGS}" \
-  -DSLANG_ENABLE_SLANGC=ON \
-  -DSLANG_ENABLE_SLANG_GLSLANG=ON \
   -DSLANG_ENABLE_EXAMPLES=OFF \
   -DSLANG_ENABLE_TESTS=OFF \
   -DSLANG_ENABLE_GFX=OFF \
   -DSLANG_ENABLE_SLANG_RHI=OFF \
   -DSLANG_ENABLE_SLANGD=OFF \
   -DSLANG_ENABLE_SLANGI=OFF \
-  -DSLANG_ENABLE_SLANGRT=OFF \
-  -DSLANG_ENABLE_SLANG_PROXY=OFF \
-  -DSLANG_ENABLE_REPLAYER=OFF \
-  -DSLANG_ENABLE_RECORD_REPLAY=OFF \
-  -DSLANG_ENABLE_DXIL=OFF \
   -DSLANG_ENABLE_CUDA=OFF \
   -DSLANG_ENABLE_OPTIX=OFF \
   -DSLANG_ENABLE_NVAPI=OFF \
-  -DSLANG_ENABLE_XLIB=OFF \
   -DSLANG_ENABLE_AFTERMATH=OFF \
   -DSLANG_ENABLE_DX_ON_VK=OFF \
   -DSLANG_EXCLUDE_DAWN=ON \
   -DSLANG_EXCLUDE_TINT=ON \
-  -DSLANG_ENABLE_MIMALLOC=OFF \
-  -DSLANG_ENABLE_SPIRV_TOOLS_MIMALLOC=OFF \
   -DSLANG_ENABLE_ASAN=OFF \
   -DSLANG_ENABLE_TSAN=OFF \
-  -DSLANG_ENABLE_COVERAGE=OFF \
-  -DSLANG_ENABLE_TIME_TRACE=OFF \
-  -DSLANG_ENABLE_VALIDATION_IR=OFF \
-  -DSLANG_ENABLE_VALIDATION_FOSSIL=OFF \
-  -DSLANG_ENABLE_IR_BREAK_ALLOC=OFF \
-  -DSLANG_STANDARD_MODULE_DEVELOP_BUILD=OFF \
-  -DSLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY=OFF \
-  -DSLANG_INSTALL_USER_SKILLS=OFF \
-  -DSLANG_SLANG_LLVM_FLAVOR=DISABLE
+  -DSLANG_ENABLE_COVERAGE=OFF
 
 cmake --build build -j16
 cmake --install build
@@ -91,7 +73,7 @@ slangc -h >/dev/null
 rm -rf /build/slang
 EORUN
 
-# 2. Download Nerd Fonts Symbols, then build and stage kitty into /out/usr
+# 2. Download Nerd Fonts Symbols, isolate Go build flags from AOCC LTO flags, and build kitty
 WORKDIR /build/kitty
 RUN <<'EORUN'
 set -euo pipefail
@@ -108,9 +90,13 @@ git clone --depth 1 https://github.com/kovidgoyal/kitty.git .
 mkdir -p fonts
 cp -f /usr/share/fonts/nerd-fonts/SymbolsNerdFontMono-Regular.ttf fonts/SymbolsNerdFontMono-Regular.ttf
 
+export CGO_ENABLED=1
+export CGO_CFLAGS="-O3 -march=znver3 -mtune=znver3"
+export CGO_LDFLAGS="-fuse-ld=lld -O3"
+
 CC="${CC}" CXX="${CXX}" \
 CFLAGS="${OPTFLAGS}" CXXFLAGS="${OPTFLAGS}" LDFLAGS="${LINKFLAGS}" \
-python3 setup.py linux-package --ignore-compiler-warnings --prefix=/out/usr
+python3 setup.py linux-package --prefix=/out/usr
 
 test -x /out/usr/bin/kitty
 test -d /out/usr/lib/kitty/shell-integration
@@ -118,3 +104,4 @@ EORUN
 
 FROM scratch AS export
 COPY --from=compiler /out/ /
+#--ignore-compiler-warnings 
