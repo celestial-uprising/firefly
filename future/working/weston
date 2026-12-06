@@ -29,7 +29,7 @@ dnf install -y \
   meson ninja-build pkgconf-pkg-config \
   wayland-devel wayland-protocols-devel libdrm-devel mesa-libEGL-devel mesa-libGLES-devel \
   libxkbcommon-devel pixman-devel cairo-devel pango-devel libinput-devel libudev-devel \
-  seatd-devel pam-devel
+  pam-devel
 dnf clean all
 rm -rf /var/cache/dnf /var/cache/libdnf5
 EORUN
@@ -45,11 +45,27 @@ meson setup build \
   --buildtype=release \
   --default-library=static \
   --prefer-static \
-  -Dsystemd=false \
-  -Dxwayland=false \
+  -Dbackend-drm=true \
+  -Dbackend-pipewire=true \
+  -Dbackend-vnc=true \
+  -Dbackend-wayland=true \
+  -Drenderer-gl=true \
+  -Drenderer-vulkan=true \
+  -Dxwayland=true \
+  -Dsystemd=true \
+  -Dcolor-management-lcms=true \
+  -Dimage-jpeg=true \
+  -Dimage-webp=true \
+  -Dresize-pool=true \
+  -Ddoc=true \
   -Ddemo-clients=false \
   -Dbackend-rdp=false \
-  -Dbackend-vnc=false
+  -Dbackend-headless=false \
+  -Ddeprecated-backend-x11=false \
+  -Ddeprecated-xdg-shell-v6-unstable=false \
+  -Dperfetto=false \
+  -Dtest-junit-xml=false \
+  -Dtests=false
 meson compile -C build -j16
 DESTDIR=/out meson install -C build
 test -x /out/usr/bin/weston

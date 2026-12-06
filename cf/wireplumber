@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1.7
+FROM ghcr.io/celestial-uprising/firefly:pipewire AS pipewire-artifacts
 FROM ghcr.io/celestial-uprising/builder AS compiler
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
@@ -27,30 +28,37 @@ dnf install -y \
   --setopt=tsflags=nodocs \
   --setopt=keepcache=False \
   meson ninja-build pkgconf-pkg-config \
-  alsa-lib-devel dbus-devel udev-devel libdrm-devel \
-  sbc-devel opus-devel readline-devel ncurses-devel
+  glib2-devel systemd-devel
 dnf clean all
 rm -rf /var/cache/dnf /var/cache/libdnf5
 EORUN
 
-WORKDIR /build/pipewire
+COPY --from=pipewire-artifacts /usr/ /usr/
+
+WORKDIR /build/wireplumber
 RUN <<'EORUN'
 set -euo pipefail
-git clone --depth 1 https://gitlab.freedesktop.org/pipewire/pipewire.git .
+git clone --depth 1 https://gitlab.freedesktop.org/pipewire/wireplumber.git .
 CC="${CC}" CXX="${CXX}" AR="${AR}" CC_LD="lld" \
 CFLAGS="${OPTFLAGS}" CXXFLAGS="${OPTFLAGS}" LDFLAGS="${LINKFLAGS}" \
 meson setup build \
   --prefix=/usr \
   --buildtype=release \
-  --default-library=static \
-  --prefer-static \
-  -Dsession-managers='[]' \
-  -Dtests=disabled \
-  -Dman=disabled \
-  -Dexamples=disabled
+  -Dmodules=true \
+  -Ddaemon=true \
+  -Dtools=true \
+  -Dsystemd=enabled \
+  -Dsystemd-user-service=true \
+  -Dintrospection=disabled \
+  -Ddoc=disabled \
+  -Dsystem-lua=false \
+  -Delogind=disabled \
+  -Dsystemd-system-service=false \
+  -Dtests=false \
+  -Ddbus-tests=false
 meson compile -C build -j16
 DESTDIR=/out meson install -C build
-test -x /out/usr/bin/pipewire
+test -x /out/usr/bin/wireplumber
 EORUN
 
 FROM scratch AS export

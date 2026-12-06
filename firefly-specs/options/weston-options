@@ -1,0 +1,66 @@
+# Project Firefly
+#
+## Weston Build Options Selection
+#
+### TRUE:
+'backend-drm'
+'backend-pipewire'
+'backend-vnc'
+'backend-wayland'
+'renderer-gl'
+'renderer-vulkan'
+'xwayland'
+'systemd'
+'color-management-lcms'
+'image-jpeg'
+'image-webp'
+'resize-pool'
+'doc'
+#
+### FALSE:
+'backend-headless'
+'backend-rdp'
+'deprecated-backend-x11'
+'deprecated-xdg-shell-v6-unstable',
+'demo-clients'
+'perfetto'
+'test-junit-xml'
+'tests'
+#
+### ARRAY/STRING:
+'backend-default' : [ 'wayland' ]
+#
+### NEEDS EXPLANATION:
+'simple-clients'[],
+	type: 'array',
+	choices: [ 'all', 'damage', 'im', 'egl', 'shm', 'touch', 'dmabuf-feedback', 'dmabuf-v4l', 'dmabuf-egl' ],
+	value: [ 'all' ],
+	description: 'Sample clients: simple test programs'
+'tools',
+	type: 'array',
+	choices: [ 'calibrator', 'debug', 'info', 'terminal', 'touch-calibrator' ],
+	description: 'List of accessory clients to build and install'
+'shell-desktop',
+	type: 'boolean',
+	value: true,
+	description: 'Weston shell UI: traditional desktop'
+'shell-ivi',
+	type: 'boolean',
+	value: true,
+	description: 'Weston shell UI: IVI (automotive)'
+'shell-kiosk',
+	type: 'boolean',
+	value: true,
+	description: 'Weston shell UI: kiosk (desktop apps)'
+'shell-lua',
+	type: 'boolean',
+	value: true,
+	description: 'Weston shell UI: Lua (programmable)'
+'desktop-shell-client-default',
+	type: 'string',
+	value: 'weston-desktop-shell',
+	description: 'Weston desktop shell: default helper client selection'
+'xwayland-path',
+	type: 'string',
+	value: '/usr/bin/Xwayland',
+	description: 'Xwayland: path to installed Xwayland binary'

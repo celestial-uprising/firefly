@@ -1,0 +1,11 @@
+# wayland options
+## true
+libraries
+scanner
+
+## false
+tests
+documentation
+docbook_validation
+dtd_validation
+book

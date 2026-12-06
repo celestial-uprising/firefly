@@ -1,0 +1,103 @@
+# syntax=docker/dockerfile:1.7
+FROM ghcr.io/celestial-uprising/builder AS compiler
+
+ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
+ENV PATH="${AOCC_DIR}/bin:${PATH}"
+ENV LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LIBRARY_PATH}"
+ENV LD_LIBRARY_PATH="${AOCC_DIR}/lib:${AOCC_DIR}/lib32:${LD_LIBRARY_PATH}"
+ENV C_INCLUDE_PATH="${AOCC_DIR}/include:${C_INCLUDE_PATH}"
+ENV CPLUS_INCLUDE_PATH="${AOCC_DIR}/include:${CPLUS_INCLUDE_PATH}"
+
+ENV CC="aoc" \
+    CXX="aoc++" \
+    LD="ld.lld" \
+    AR="llvm-ar" \
+    RANLIB="llvm-ranlib" \
+    NM="llvm-nm" \
+    STRIP="llvm-strip" \
+    OPTFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC -flto=full -zopt -fscalar-transform -floop-transform -faggressive-loop-transform -fremap-arrays" \
+    LINKFLAGS="-fuse-ld=lld -flto=full -O3"
+
+RUN mkdir -p /out
+
+RUN <<'EORUN'
+set -euo pipefail
+dnf install -y \
+  --setopt=install_weak_deps=False \
+  --setopt=tsflags=nodocs \
+  --setopt=keepcache=False \
+  "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm"
+dnf install -y \
+  --setopt=install_weak_deps=False \
+  --setopt=tsflags=nodocs \
+  --setopt=keepcache=False \
+  meson ninja-build pkgconf-pkg-config \
+  alsa-lib-devel dbus-devel fdk-aac-devel libusb1-devel sbc-devel systemd-devel
+dnf clean all
+rm -rf /var/cache/dnf /var/cache/libdnf5
+EORUN
+
+WORKDIR /build/pipewire
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 https://gitlab.freedesktop.org/pipewire/pipewire.git .
+CC="${CC}" CXX="${CXX}" AR="${AR}" CC_LD="lld" \
+CFLAGS="${OPTFLAGS}" CXXFLAGS="${OPTFLAGS}" LDFLAGS="${LINKFLAGS}" \
+meson setup build \
+  --prefix=/usr \
+  --buildtype=release \
+  -Dlibsystemd=enabled \
+  -Dlogind=enabled \
+  -Dsystemd-user-service=enabled \
+  -Dselinux=enabled \
+  -Dudev=enabled \
+  -Ddbus=enabled \
+  -Dspa-plugins=enabled \
+  -Dalsa=enabled \
+  -Daudiomixer=enabled \
+  -Daudioconvert=enabled \
+  -Dvolume=enabled \
+  -Dcontrol=enabled \
+  -Dpipewire-alsa=enabled \
+  -Dbluez5=enabled \
+  -Dbluez5-backend-hsp-native=enabled \
+  -Dbluez5-backend-hfp-native=enabled \
+  -Dbluez5-backend-native-mm=disabled \
+  -Dbluez5-backend-ofono=disabled \
+  -Dbluez5-backend-hsphfpd=disabled \
+  -Dbluez5-backend-bluez-telephony=disabled \
+  -Dbluez5-codec-aac=enabled \
+  -Dbluez5-codec-aac-libs=fdk-aac \
+  -Dbluez5-codec-aptx=disabled \
+  -Dbluez5-codec-ldac=disabled \
+  -Dbluez5-codec-ldac-dec=disabled \
+  -Dbluez5-codec-lhdc=disabled \
+  -Dbluez5-codec-ssc=disabled \
+  -Dbluez5-codec-lc3=disabled \
+  -Dbluez5-codec-lc3plus=disabled \
+  -Dbluez5-codec-g722=disabled \
+  -Dbluez5-plc-spandsp=disabled \
+  -Ddocs=disabled \
+  -Dman=disabled \
+  -Dexamples=disabled \
+  -Dtests=disabled \
+  -Dinstalled_tests=disabled \
+  -Dsnap=disabled \
+  -Dx11=disabled \
+  -Dx11-xfixes=disabled \
+  -Dlegacy-rtkit=false \
+  -Davb-virtual=disabled \
+  -Davb=disabled \
+  -Dlibmysofa=disabled \
+  -Dsystemd-system-service=disabled \
+  -Djack-devel=false \
+  -Dtest=disabled \
+  -Dsession-managers=wireplumber \
+  -Dlogind-provider=libsystemd
+meson compile -C build -j16
+DESTDIR=/out meson install -C build
+test -x /out/usr/bin/pipewire
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

@@ -27,15 +27,15 @@ dnf install -y \
   --setopt=tsflags=nodocs \
   --setopt=keepcache=False \
   meson ninja-build pkgconf-pkg-config \
-  glib2-devel pipewire-devel lua-devel
+  libffi-devel expat-devel libxml2-devel
 dnf clean all
 rm -rf /var/cache/dnf /var/cache/libdnf5
 EORUN
 
-WORKDIR /build/wireplumber
+WORKDIR /build/wayland
 RUN <<'EORUN'
 set -euo pipefail
-git clone --depth 1 https://gitlab.freedesktop.org/pipewire/wireplumber.git .
+git clone --depth 1 https://gitlab.freedesktop.org/wayland/wayland.git .
 CC="${CC}" CXX="${CXX}" AR="${AR}" CC_LD="lld" \
 CFLAGS="${OPTFLAGS}" CXXFLAGS="${OPTFLAGS}" LDFLAGS="${LINKFLAGS}" \
 meson setup build \
@@ -43,12 +43,16 @@ meson setup build \
   --buildtype=release \
   --default-library=static \
   --prefer-static \
-  -Ddoc=disabled \
+  -Dlibraries=true \
+  -Dscanner=true \
   -Dtests=false \
-  -Dintrospection=disabled
+  -Ddocumentation=false \
+  -Ddocbook_validation=false \
+  -Ddtd_validation=false \
+  -Dbook=false
 meson compile -C build -j16
 DESTDIR=/out meson install -C build
-test -x /out/usr/bin/wireplumber
+test -x /out/usr/bin/wayland-scanner
 EORUN
 
 FROM scratch AS export

@@ -12,8 +12,7 @@ RUN mkdir -p \
   /out/usr/lib/firmware \
   /out/usr/include \
   /out/usr/bin \
-  /out/etc/ld.so.conf.d \
-  && rm -rf /out/usr/sbin
+  /out/etc/ld.so.conf.d
 
 COPY kconfig/ /build/kconfig/
 
@@ -33,6 +32,7 @@ make LLVM=1 \
   bzImage modules -j16
 
 KVER="$(make -s LLVM=1 kernelrelease)"
+test -n "${KVER}"
 mkdir -p "/out/usr/lib/modules/${KVER}" /out/boot
 cp arch/x86/boot/bzImage "/out/boot/vmlinuz-${KVER}"
 cp arch/x86/boot/bzImage "/out/usr/lib/modules/${KVER}/vmlinuz"
@@ -40,6 +40,7 @@ cp System.map "/out/boot/System.map-${KVER}"
 cp .config "/out/boot/config-${KVER}"
 make LLVM=1 INSTALL_MOD_PATH=/out/usr/ modules_install
 make LLVM=1 INSTALL_HDR_PATH=/out/usr headers_install
+rm -f "/out/usr/lib/modules/${KVER}/build" "/out/usr/lib/modules/${KVER}/source"
 rm -rf /out/usr/sbin
 EORUN
 
@@ -103,10 +104,7 @@ while IFS= read -r ko; do
   }
 done < <(find /build/ryzen_smu -name '*.ko' -type f)
 
-if [ "${found_ko}" -eq 0 ]; then
-  echo "ERROR: no ryzen_smu .ko modules produced" >&2
-  exit 1
-fi
+test "${found_ko}" -gt 0
 EORUN
 
 WORKDIR /build/zensmu
@@ -124,10 +122,7 @@ for bin in /build/zensmu/target/release/*; do
   fi
 done
 
-if [ "${found_bin}" -eq 0 ]; then
-  echo "ERROR: no zensmu release binaries found" >&2
-  exit 1
-fi
+test "${found_bin}" -gt 0
 EORUN
 
 WORKDIR /build/nvidia
@@ -166,10 +161,7 @@ while IFS= read -r ko; do
   }
 done < <(find /build/nvidia/src/kernel -name '*.ko' -type f)
 
-if [ "${found_nv_ko}" -eq 0 ]; then
-  echo "ERROR: no NVIDIA .ko modules produced" >&2
-  exit 1
-fi
+test "${found_nv_ko}" -gt 0
 
 STAGE_DIR="/tmp/nv-stage"
 rm -rf "${STAGE_DIR}"
@@ -250,7 +242,8 @@ cat <<'LDCONF' > /out/etc/ld.so.conf.d/nvidia.conf
 /usr/lib64/vdpau
 LDCONF
 
-depmod -b /out/usr "${KVER}"
+depmod -b /out/usr -F /build/linux/System.map "${KVER}"
+grep -qE '(zfs\.ko|ryzen_smu\.ko|nvidia\.ko)' "/out/usr/lib/modules/${KVER}/modules.dep"
 modinfo -b /out/usr -k "${KVER}" nvidia nvidia_drm zfs ryzen_smu >/dev/null
 
 rm -rf /build/nvidia /build/ryzen_smu /build/zensmu /build/zfs /build/linux

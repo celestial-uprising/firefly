@@ -1,0 +1,34 @@
+# syntax=docker/dockerfile:1.7
+FROM ghcr.io/celestial-uprising/firefly:wayland AS wayland-artifacts
+FROM ghcr.io/celestial-uprising/builder AS compiler
+
+RUN mkdir -p /out
+
+RUN <<'EORUN'
+set -euo pipefail
+dnf install -y \
+  --setopt=install_weak_deps=False \
+  --setopt=tsflags=nodocs \
+  --setopt=keepcache=False \
+  meson ninja-build pkgconf-pkg-config
+dnf clean all
+rm -rf /var/cache/dnf /var/cache/libdnf5
+EORUN
+
+COPY --from=wayland-artifacts /usr/ /usr/
+
+WORKDIR /build/wayland-protocols
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 https://gitlab.freedesktop.org/wayland/wayland-protocols.git .
+meson setup build \
+  --prefix=/usr \
+  --buildtype=release \
+  -Dtests=false
+meson compile -C build -j16
+DESTDIR=/out meson install -C build
+test -f /out/usr/share/pkgconfig/wayland-protocols.pc
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /
