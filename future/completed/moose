@@ -48,7 +48,8 @@ WORKDIR /build/moose
 RUN mkdir -p /out/ && \
     git clone https://github.com/moooossee/moose.git . && \
     meson setup builddir-native --prefix=/usr -Dcargo_profile=release -Dgui=true && \
-    /usr/bin/ninja -C /build/moose/builddir-native && \
+    /usr/bin/ninja -C /build/moose/builddir-native
 
 FROM scratch AS export
-COPY --from=compiler /build/moose/builddir-native /
+WORKDIR /usr/bin
+COPY --from=compiler /build/moose/builddir-native/moose ./
