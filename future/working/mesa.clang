@@ -1,0 +1,150 @@
+# syntax=docker/dockerfile:1.7
+FROM ghcr.io/celestial-uprising/firefly:wayland AS wayland-artifacts
+FROM ghcr.io/celestial-uprising/firefly:wayland-protocols AS protocols-artifacts
+FROM ghcr.io/celestial-uprising/builder AS compiler
+
+
+ENV CC="/usr/bin/clang" \
+    CXX="/usr/bin/clang++" \
+    CPP="clang-cpp" \
+    LD="ld.lld" \
+    RANLIB="llvm-ranlib" \
+    NM="llvm-nm" \
+    STRIP="llvm-strip" \
+    OPTFLAGS="-O3 -march=znver3 -mtune=znver3 -fPIC" \
+    LINKFLAGS="-fuse-ld=lld" \
+    CARGO_BUILD_TARGET="x86_64-unknown-linux-gnu" \
+    CARGO_BUILD_JOBS="16" \
+    CARGO_INSTALL_ROOT="/out/usr" \
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="aoc" \
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C target-cpu=znver3 -C link-arg=-fuse-ld=lld -Z threads=16" \
+    CARGO_UNSTABLE_BUILD_STD="std,panic_abort" \
+    CARGO_UNSTABLE_PROFILE_RUSTFLAGS="true" \
+    CARGO_PROFILE_RELEASE_OPT_LEVEL="3" \
+    CARGO_PROFILE_RELEASE_CODEGEN_UNITS="1" \
+    CARGO_PROFILE_RELEASE_PANIC="abort" \
+    CARGO_PROFILE_RELEASE_STRIP="symbols"
+
+RUN mkdir -p /out
+
+RUN <<'EORUN'
+set -euo pipefail
+dnf install -y \
+  --setopt=install_weak_deps=False \
+  --setopt=tsflags=nodocs \
+  --setopt=keepcache=False \
+  libclc \
+  spirv-llvm-translator-tools \
+  spirv-llvm-translator-devel \
+  libunwind-devel \
+  lm_sensors-devel
+dnf clean all
+rm -rf /var/cache/dnf /var/cache/libdnf5
+EORUN
+
+COPY --from=wayland-artifacts /usr/ /usr/
+COPY --from=protocols-artifacts /usr/ /usr/
+
+RUN <<'EORUN'
+set -euo pipefail
+rm -rf /build/mesa-libclc-src /build/mesa-libclc-build
+mkdir -p /build/mesa-libclc-src
+curl -fsSL "https://gitlab.freedesktop.org/karolherbst/mesa-libclc/-/archive/22.1.8.3/mesa-libclc-22.1.8.3.tar.gz" \
+  | tar -xz --strip-components=1 -C /build/mesa-libclc-src
+test -f /build/mesa-libclc-src/CMakeLists.txt
+
+cmake -S /build/mesa-libclc-src -B /build/mesa-libclc-build -G Ninja \
+  -DCMAKE_INSTALL_PREFIX=/usr \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_COMPILER="${CC}" \
+  -DCMAKE_CXX_COMPILER="${CXX}" \
+  -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" \
+  -DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=lld"
+cmake --build /build/mesa-libclc-build -j16
+cmake --install /build/mesa-libclc-build
+DESTDIR=/out cmake --install /build/mesa-libclc-build
+rm -rf /build/mesa-libclc-src /build/mesa-libclc-build
+EORUN
+
+WORKDIR /build/mesa
+RUN <<'EORUN'
+set -euo pipefail
+git clone --depth 1 https://gitlab.freedesktop.org/mesa/mesa.git .
+meson setup build \
+  --prefix=/usr \
+  --buildtype=release \
+  -Dllvm=enabled \
+  -Degl=enabled \
+  -Dglvnd=enabled \
+  -Dgles2=enabled \
+  -Dgallium-d3d12-video=enabled \
+  -Dgallium-d3d12-graphics=enabled \
+  -Dzstd=enabled \
+  -Dzlib=enabled \
+  -Dlibunwind=enabled \
+  -Dlmsensors=enabled \
+  -Dexpat=enabled \
+  -Ddisplay-info=enabled \
+  -Dgallium-va=enabled \
+  -Dgles1=disabled \
+  -Dvalgrind=disabled \
+  -Dshared-llvm=disabled \
+  -Dmicrosoft-clc=disabled \
+  -Dgbm=disabled \
+  -Dsplit-debug=disabled \
+  -Dandroid-libbacktrace=disabled \
+  -Dandroid-libperfetto=disabled \
+  -Dintel-rt=disabled \
+  -Dhtml-docs=disabled \
+  -Dgallium-mediafoundation=disabled \
+  -Dplatforms=wayland \
+  -Dprecomp-compiler=enabled \
+  -Dmesa-clc=enabled \
+  -Dmesa-clc-bundle-headers=enabled \
+  -Dvideo-codecs=all \
+  -Dstatic-libclc=all \
+  -Dglx=disabled \
+  -Damd-options=use-llvm,virtio,rdp \
+  -Dvulkan-drivers=amd,virtio,gfxstream,nouveau \
+  -Dgallium-rusticl=true \
+  -Dgallium-rusticl-enable-drivers=radeonsi \
+  -Dgallium-drivers=d3d12,llvmpipe,nouveau,radeonsi,virgl,zink,r600 \
+  -Dtools=amd,nir,nouveau,zink,all \
+  -Ddraw-use-llvm=true \
+  -Dllvm-orcjit=true \
+  -Dinstall-precomp-compiler=true \
+  -Dinstall-mesa-clc=true \
+  -Dvirtgpu_kumquat=false \
+  -Dspirv-tools=enabled \
+  -Dpanfrost-rust=false \
+  -Dvulkan-beta=true \
+  -Dtorx=false \
+  -Dteflon=false \
+  -Dopengl=true \
+  -Dshader-cache=true \
+  -Dallow-broken-lto=false \
+  -Dperfetto=false \
+  -Dgallium-extra-hud=false \
+  -Dspirv-to-dxil=false \
+  -Dapitrace=false \
+  -Dandroid-stub=false \
+  -Dandroid-strict=false \
+  -Dgallium-mediafoundation-test=false \
+  -Dradv-u_trace=false \
+  -Dintel-elk=false \
+  -Dintel-virtio-experimental=false \
+  -Dvmware-mks-stats=false \
+  -Dgpuvis=false \
+  -Dsysprof=false \
+  -Dbuild-tests=false \
+  -Denable-glcpp-tests=false \
+  -Dbuild-radv-tests=false \
+  -Dbuild-aco-tests=false \
+  -Dinstall-intel-gpu-tests=false
+meson compile -C build -j16
+DESTDIR=/out meson install -C build
+test -d /out/usr/lib64/dri -o -d /out/usr/lib/dri
+EORUN
+
+FROM scratch AS export
+COPY --from=compiler /out/ /

@@ -1,0 +1,42 @@
+# true:
+man
+firewalld_zone
+ld_gc
+libpsl
+selinux 'boolean': true
+systemd_journal 'boolean': true
+wifi 'boolean': true
+iwd 'boolean': true
+modem_manager 'boolean': true
+nmcli 'boolean': true
+nmtui 'boolean': true
+bluez5_dun 'boolean': true
+initrd 'boolean': true
+clat
+# false:
+introspection
+docs
+more_logging
+ppp 'boolean': false
+nm_cloud_setup 'boolean': false
+session_tracking_consolekit
+ofono
+concheck
+teamdctl
+ovs
+nbft
+# string:
+tests ['no']
+more_asserts ['0']
+crypto ['nss']
+qt ['false']
+readline ['libreadline']
+valgrind ['no']
+session_tracking ['systemd']
+suspend_resume ['systemd']
+config_wifi_backend_default ['iwd']
+libaudit ['yes-disabled-by-default']
+bpf-compiler ['clang']
+ifupdown ['false']
+config_logging_backend_default ['journal']
+config_dhcp_default ['internal']
