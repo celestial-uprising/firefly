@@ -21,7 +21,7 @@ WORKDIR /build/xz
 RUN mkdir -p /out
 RUN git clone --depth 1 https://github.com/tukaani-project/xz.git . && \
     ./autogen.sh && \
-    ./configure --prefix=/usr --bindir=/usr/bin --libdir=/usr/lib64 && \
+    ./configure --prefix=/usr && \
     make -j16 && \
     DESTDIR=/out make install && \
     if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
