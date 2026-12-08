@@ -1,5 +1,21 @@
 # Project Firefly: dolphin-emu
 FROM ghcr.io/celestial-uprising/builder AS builder
+FROM ghcr.io/celestial-uprising/firefly:ffmpeg AS ffmpeg-artifacts
+
+RUN dnf install -y --setopt=tsflags=nodocs \
+  qt6-qtbase-private-devel \
+  qt6-qtsvg-devel \
+  SDL3-devel \
+  hidapi-devel \
+  libao-devel \
+  openal-soft-devel \
+  cubeb-devel \
+  libnl-devel \
+  miniupnpc-devel \
+  mbedtls-devel \
+  minizip-ng-devel \
+  && dnf clean all
+
 
 ENV AOCC_DIR="/opt/AMD/aocc-compiler-6.0.0"
 ENV PATH="${AOCC_DIR}/bin:${PATH}"
@@ -35,37 +51,8 @@ ENV CARGO_BUILD_TARGET="x86_64-unknown-linux-gnu" \
     CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -fveclib=AMDLIBM" \
     LDFLAGS="-fuse-ld=lld -flto=full -O3 -l:libamdlibm.a"
 
-RUN dnf install -y --setopt=tsflags=nodocs \
-  qt6-qtbase-devel \
-  qt6-qtbase-private-devel \
-  qt6-qtsvg-devel \
-  SDL3-devel \
-  libevdev-devel \
-  libusb1-devel \
-  hidapi-devel \
-  libX11-devel \
-  libXi-devel \
-  libXrandr-devel \
-  mesa-libGL-devel \
-  mesa-libEGL-devel \
-  vulkan-loader-devel \
-  vulkan-headers \
-  alsa-lib-devel \
-  pulseaudio-libs-devel \
-  libao-devel \
-  openal-soft-devel \
-  cubeb-devel \
-  ffmpeg-devel \
-  curl-devel \
-  libenet-devel \
-  lzo-devel \
-  miniupnpc-devel \
-  mbedtls-devel \
-  minizip-ng-devel \
-  zlib-ng-compat-devel \
-  && dnf clean all
-
 FROM builder AS compiler
+COPY --from=ffmpeg-artifacts /usr/ /usr/
 WORKDIR /build/dolphin
 
 RUN mkdir -p /out && \
