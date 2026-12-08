@@ -1,0 +1,12 @@
+https://github.com/flatpak/xdg-desktop-portal-gtk.git
+
+option: wallpaper = DISABLED
+
+# Features
+
+option('settings',
+       description: 'Enable Settings portal (requires: fontconfig, gsettings-desktop-schemas)')
+option('appchooser',
+       description: 'Enable AppChooser portal')
+option('lockdown',
+       description: 'Enable Lockdown portal')

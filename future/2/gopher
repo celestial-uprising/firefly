@@ -40,7 +40,7 @@ WORKDIR /build/gopher64
 RUN mkdir -p /out/usr/bin && \
     git clone --recursive --depth 1 https://github.com/gopher64/gopher64.git . && \
     git submodule update --init --recursive && \
-    cargo build --release --locked && \
+    cargo build --release -DSDL_X11_XSCRNSAVER=OFF && \
     find target/release -maxdepth 1 -type f -executable ! -name '*.d' ! -name '*.so*' -exec cp -a {} /out/usr/bin/ \; && \
     if [ -d /out/usr/sbin ] && [ ! -L /out/usr/sbin ]; then \
       mkdir -p /out/usr/bin && cp -a /out/usr/sbin/. /out/usr/bin/ && rm -rf /out/usr/sbin; \

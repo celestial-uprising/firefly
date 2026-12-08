@@ -1,0 +1,1 @@
+sudo dnf install --setopt=install_weak_deps=False   libwayland-server libseat libgbm libdisplay-info libinput libxkbcommon   cairo pango glib2 pixman pipewire-libs   mesa-dri-drivers mesa-libEGL   polkit xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-gnome   pipewire wireplumber google-noto-sans-fonts
