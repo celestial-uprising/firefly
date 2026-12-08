@@ -34,7 +34,6 @@ ENV CARGO_BUILD_TARGET="x86_64-unknown-linux-gnu" \
     CFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -fveclib=AMDLIBM" \
     CXXFLAGS="-O3 -march=znver3 -mtune=znver3 -flto=full -zopt -fscalar-transform -floop-transform -fveclib=AMDLIBM" \
     LDFLAGS="-fuse-ld=lld -flto=full -O3 -l:libamdlibm.a"
-
 FROM builder AS compiler
 WORKDIR /build/gopher64
 
